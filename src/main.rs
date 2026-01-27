@@ -29,6 +29,7 @@ use std::process::Command;
 use std::{fs, io};
 use lint::config::find_and_load_config;
 use lint::context::LintConfig;
+use lint::ids::LintGroup;
 use lint::levels::{Level, LevelSource};
 use lint::fix::apply_fixes;
 use lint::output::format_diagnostics_json;
@@ -498,21 +499,38 @@ fn build_lint_config(
     }
 
     // Apply CLI overrides (highest precedence) with validation
+    // Detects group names (e.g., "style") vs specific lint IDs (e.g., "style::nested_if_else")
     for lint_id in allow {
         validate_lint_id(lint_id, registry);
-        config.set_lint_level(lint_id, Level::Allow, LevelSource::CommandLine);
+        if let Some(group) = LintGroup::from_str(lint_id) {
+            config.set_group_level(group, Level::Allow, LevelSource::CommandLine);
+        } else {
+            config.set_lint_level(lint_id, Level::Allow, LevelSource::CommandLine);
+        }
     }
     for lint_id in warn {
         validate_lint_id(lint_id, registry);
-        config.set_lint_level(lint_id, Level::Warn, LevelSource::CommandLine);
+        if let Some(group) = LintGroup::from_str(lint_id) {
+            config.set_group_level(group, Level::Warn, LevelSource::CommandLine);
+        } else {
+            config.set_lint_level(lint_id, Level::Warn, LevelSource::CommandLine);
+        }
     }
     for lint_id in deny {
         validate_lint_id(lint_id, registry);
-        config.set_lint_level(lint_id, Level::Deny, LevelSource::CommandLine);
+        if let Some(group) = LintGroup::from_str(lint_id) {
+            config.set_group_level(group, Level::Deny, LevelSource::CommandLine);
+        } else {
+            config.set_lint_level(lint_id, Level::Deny, LevelSource::CommandLine);
+        }
     }
     for lint_id in forbid {
         validate_lint_id(lint_id, registry);
-        config.set_lint_level(lint_id, Level::Forbid, LevelSource::CommandLine);
+        if let Some(group) = LintGroup::from_str(lint_id) {
+            config.set_group_level(group, Level::Forbid, LevelSource::CommandLine);
+        } else {
+            config.set_lint_level(lint_id, Level::Forbid, LevelSource::CommandLine);
+        }
     }
 
     Ok(config)

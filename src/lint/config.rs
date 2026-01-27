@@ -106,7 +106,7 @@ pub fn find_and_load_config(start_dir: &Path) -> Option<ParsedConfig> {
 /// ```
 pub fn parse_config(content: &str) -> Result<ParsedConfig, ConfigError> {
     let mut config = ParsedConfig::default();
-    let mut current_section = "";
+    let mut current_section_owned = String::new();
 
     for (line_num, line) in content.lines().enumerate() {
         let line = line.trim();
@@ -125,7 +125,8 @@ pub fn parse_config(content: &str) -> Result<ParsedConfig, ConfigError> {
                     line_num, line
                 )));
             }
-            current_section = &line[1..line.len() - 1];
+            // Normalize section header to lowercase for case-insensitive matching
+            current_section_owned = line[1..line.len() - 1].to_lowercase();
             continue;
         }
 
@@ -152,7 +153,7 @@ pub fn parse_config(content: &str) -> Result<ParsedConfig, ConfigError> {
                 )));
             }
 
-            match current_section {
+            match current_section_owned.as_str() {
                 "lints" => {
                     if key == "default" {
                         config.default = Some(parse_level(&value)?);
@@ -335,5 +336,25 @@ default = "warn"
         if let Err(ConfigError::ParseError(msg)) = result {
             assert!(msg.contains("outside of section"), "error: {}", msg);
         }
+    }
+
+    #[test]
+    fn test_section_headers_case_insensitive() {
+        // Section headers should be case-insensitive for usability
+        let content = r#"
+[LINTS]
+default = "warn"
+
+[Lints.Groups]
+style = "allow"
+
+[lints.RULES]
+"style::camel_case" = "deny"
+"#;
+
+        let config = parse_config(content).unwrap();
+        assert_eq!(config.default, Some(Level::Warn));
+        assert_eq!(config.groups.get(&LintGroup::Style), Some(&Level::Allow));
+        assert_eq!(config.rules.get("style::camel_case"), Some(&Level::Deny));
     }
 }

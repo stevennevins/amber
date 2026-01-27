@@ -633,3 +633,251 @@ fn test_higher_precedence_can_override_forbid() {
         "Higher precedence source (Attribute) can override lower precedence forbid (Config)"
     );
 }
+
+// ============================================
+// build_lint_config Integration Tests
+// ============================================
+
+#[test]
+fn test_build_lint_config_group_allow() {
+    // Test that --allow style correctly sets group-level allow
+    // This tests the actual build_lint_config function, not just LintConfig directly
+    use crate::build_lint_config;
+    use crate::lint::levels::Level;
+
+    let allow = vec!["style".to_string()];
+    let warn = vec![];
+    let deny = vec![];
+    let forbid = vec![];
+
+    let config = build_lint_config(&allow, &warn, &deny, &forbid, None, None)
+        .expect("Should succeed");
+
+    let registry = crate::lint::registry::global_registry();
+
+    // All style lints should be allowed via group-level setting
+    assert_eq!(
+        config.resolve_level("style::nested_if_else", registry),
+        Level::Allow,
+        "--allow style should suppress style::nested_if_else"
+    );
+    assert_eq!(
+        config.resolve_level("style::camel_case", registry),
+        Level::Allow,
+        "--allow style should suppress style::camel_case"
+    );
+
+    // Other groups should use defaults
+    assert_eq!(
+        config.resolve_level("correctness::absurd_cast", registry),
+        Level::Warn,
+        "--allow style should not affect correctness lints"
+    );
+}
+
+#[test]
+fn test_build_lint_config_group_deny() {
+    // Test that --deny correctness correctly sets group-level deny
+    use crate::build_lint_config;
+    use crate::lint::levels::Level;
+
+    let allow = vec![];
+    let warn = vec![];
+    let deny = vec!["correctness".to_string()];
+    let forbid = vec![];
+
+    let config = build_lint_config(&allow, &warn, &deny, &forbid, None, None)
+        .expect("Should succeed");
+
+    let registry = crate::lint::registry::global_registry();
+
+    // All correctness lints should be denied via group-level setting
+    assert_eq!(
+        config.resolve_level("correctness::absurd_cast", registry),
+        Level::Deny,
+        "--deny correctness should deny correctness::absurd_cast"
+    );
+    assert_eq!(
+        config.resolve_level("correctness::dead_code", registry),
+        Level::Deny,
+        "--deny correctness should deny correctness::dead_code"
+    );
+
+    // Style lints should still use defaults
+    assert_eq!(
+        config.resolve_level("style::nested_if_else", registry),
+        Level::Warn,
+        "--deny correctness should not affect style lints"
+    );
+}
+
+#[test]
+fn test_build_lint_config_specific_lint() {
+    // Test that --allow style::nested_if_else works for specific lint
+    use crate::build_lint_config;
+    use crate::lint::levels::Level;
+
+    let allow = vec!["style::nested_if_else".to_string()];
+    let warn = vec![];
+    let deny = vec![];
+    let forbid = vec![];
+
+    let config = build_lint_config(&allow, &warn, &deny, &forbid, None, None)
+        .expect("Should succeed");
+
+    let registry = crate::lint::registry::global_registry();
+
+    // Only the specific lint should be allowed
+    assert_eq!(
+        config.resolve_level("style::nested_if_else", registry),
+        Level::Allow,
+        "--allow style::nested_if_else should allow it"
+    );
+    // Other style lints should use default
+    assert_eq!(
+        config.resolve_level("style::camel_case", registry),
+        Level::Warn,
+        "--allow style::nested_if_else should not affect camel_case"
+    );
+}
+
+// ============================================
+// Edge Case Tests
+// ============================================
+
+#[test]
+fn test_build_lint_config_conflicting_flags_last_wins() {
+    // When the same lint/group is specified multiple times, later takes precedence
+    use crate::build_lint_config;
+    use crate::lint::levels::Level;
+
+    // --allow style --deny style (deny comes after allow in processing)
+    let allow = vec!["style".to_string()];
+    let warn = vec![];
+    let deny = vec!["style".to_string()];
+    let forbid = vec![];
+
+    let config = build_lint_config(&allow, &warn, &deny, &forbid, None, None)
+        .expect("Should succeed");
+
+    let registry = crate::lint::registry::global_registry();
+
+    // Deny is processed after allow, so deny should win
+    assert_eq!(
+        config.resolve_level("style::nested_if_else", registry),
+        Level::Deny,
+        "--deny style processed after --allow style should result in deny"
+    );
+}
+
+#[test]
+fn test_build_lint_config_specific_overrides_group() {
+    // When both group and specific lint are specified, specific wins
+    use crate::build_lint_config;
+    use crate::lint::levels::Level;
+
+    // --deny style --allow style::nested_if_else
+    let allow = vec!["style::nested_if_else".to_string()];
+    let warn = vec![];
+    let deny = vec!["style".to_string()];
+    let forbid = vec![];
+
+    let config = build_lint_config(&allow, &warn, &deny, &forbid, None, None)
+        .expect("Should succeed");
+
+    let registry = crate::lint::registry::global_registry();
+
+    // Specific lint override should take precedence
+    assert_eq!(
+        config.resolve_level("style::nested_if_else", registry),
+        Level::Allow,
+        "Specific --allow should override group --deny"
+    );
+    // Other style lints should use group setting
+    assert_eq!(
+        config.resolve_level("style::camel_case", registry),
+        Level::Deny,
+        "Other style lints should use group deny"
+    );
+}
+
+#[test]
+fn test_empty_source_no_crash() {
+    // Compiling an empty file should not crash
+    use crate::compiler::{AmberCompiler, CompilerOptions};
+    use crate::lint::context::LintConfig;
+
+    let code = "";
+    let options = CompilerOptions::default()
+        .with_lints(LintConfig::new());
+    let compiler = AmberCompiler::new(code.to_string(), Some("empty.ab".to_string()), options);
+
+    // Should not panic
+    let result = compiler.compile_with_diagnostics();
+    // Empty file is invalid Amber syntax, so it may error, but should not panic
+    assert!(result.is_ok() || result.is_err());
+}
+
+#[test]
+fn test_whitespace_only_source_no_crash() {
+    // Compiling a whitespace-only file should not crash
+    use crate::compiler::{AmberCompiler, CompilerOptions};
+    use crate::lint::context::LintConfig;
+
+    let code = "   \n\t\n   ";
+    let options = CompilerOptions::default()
+        .with_lints(LintConfig::new());
+    let compiler = AmberCompiler::new(code.to_string(), Some("whitespace.ab".to_string()), options);
+
+    // Should not panic
+    let result = compiler.compile_with_diagnostics();
+    assert!(result.is_ok() || result.is_err());
+}
+
+#[test]
+fn test_build_lint_config_forbid_group() {
+    // Test that --forbid correctness correctly sets group-level forbid
+    use crate::build_lint_config;
+    use crate::lint::levels::Level;
+
+    let allow = vec![];
+    let warn = vec![];
+    let deny = vec![];
+    let forbid = vec!["correctness".to_string()];
+
+    let config = build_lint_config(&allow, &warn, &deny, &forbid, None, None)
+        .expect("Should succeed");
+
+    let registry = crate::lint::registry::global_registry();
+
+    // All correctness lints should be forbidden via group-level setting
+    assert_eq!(
+        config.resolve_level("correctness::absurd_cast", registry),
+        Level::Forbid,
+        "--forbid correctness should forbid correctness::absurd_cast"
+    );
+}
+
+#[test]
+fn test_build_lint_config_warn_group() {
+    // Test that --warn perf correctly sets group-level warn
+    use crate::build_lint_config;
+    use crate::lint::levels::Level;
+
+    let allow = vec![];
+    let warn = vec!["perf".to_string()];
+    let deny = vec![];
+    let forbid = vec![];
+
+    let config = build_lint_config(&allow, &warn, &deny, &forbid, None, None)
+        .expect("Should succeed");
+
+    let registry = crate::lint::registry::global_registry();
+
+    // Perf lints should be warn level
+    assert_eq!(
+        config.resolve_level("perf::needless_subshell", registry),
+        Level::Warn,
+        "--warn perf should warn perf::needless_subshell"
+    );
+}

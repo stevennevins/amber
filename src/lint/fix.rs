@@ -87,14 +87,26 @@ pub fn apply_fixes(diagnostics: &[LintDiagnostic], source_map: &HashMap<String, 
         // Sort edits by position (reverse order for safe application)
         edits.sort_by(|a, b| b.1.start.cmp(&a.1.start));
 
-        // Check for and remove conflicting edits
-        let mut applied_ranges: Vec<(usize, usize)> = Vec::new();
+        // Deduplicate identical edits and check for conflicting edits
+        let mut applied_ranges: Vec<(usize, usize, &str)> = Vec::new();
         let mut applicable_edits: Vec<&TextEdit> = Vec::new();
 
         for (_diag, edit) in &edits {
+            // Check if this is an identical edit (same range AND same replacement)
+            let is_duplicate = applied_ranges
+                .iter()
+                .any(|(start, end, replacement)| {
+                    edit.start == *start && edit.end == *end && edit.replacement == *replacement
+                });
+
+            if is_duplicate {
+                // Silently skip identical edits (don't count as skipped/conflict)
+                continue;
+            }
+
             let overlaps = applied_ranges
                 .iter()
-                .any(|(start, end)| {
+                .any(|(start, end, _)| {
                     (edit.start >= *start && edit.start < *end)
                         || (edit.end > *start && edit.end <= *end)
                         || (edit.start <= *start && edit.end >= *end)
@@ -103,7 +115,7 @@ pub fn apply_fixes(diagnostics: &[LintDiagnostic], source_map: &HashMap<String, 
             if overlaps {
                 result.skipped += 1;
             } else {
-                applied_ranges.push((edit.start, edit.end));
+                applied_ranges.push((edit.start, edit.end, &edit.replacement));
                 applicable_edits.push(edit);
             }
         }
@@ -143,12 +155,22 @@ pub fn apply_fixes(diagnostics: &[LintDiagnostic], source_map: &HashMap<String, 
 
 /// Applies fixes to source code in memory (for LSP).
 pub fn apply_fixes_to_source(source: &str, edits: &[TextEdit]) -> Result<String, String> {
-    // Sort edits by position (reverse order)
-    let mut sorted_edits: Vec<_> = edits.iter().collect();
-    sorted_edits.sort_by(|a, b| b.start.cmp(&a.start));
+    // Deduplicate identical edits (same position and replacement)
+    let mut unique_edits: Vec<&TextEdit> = Vec::new();
+    for edit in edits {
+        let is_duplicate = unique_edits.iter().any(|e| {
+            e.start == edit.start && e.end == edit.end && e.replacement == edit.replacement
+        });
+        if !is_duplicate {
+            unique_edits.push(edit);
+        }
+    }
 
-    // Check for conflicts
-    for window in sorted_edits.windows(2) {
+    // Sort edits by position (reverse order)
+    unique_edits.sort_by(|a, b| b.start.cmp(&a.start));
+
+    // Check for conflicts (overlapping edits with different replacements)
+    for window in unique_edits.windows(2) {
         let (later, earlier) = (window[0], window[1]);
         // Since sorted in reverse, later.start >= earlier.start
         // Conflict if later.start < earlier.end
@@ -159,7 +181,7 @@ pub fn apply_fixes_to_source(source: &str, edits: &[TextEdit]) -> Result<String,
 
     // Apply edits
     let mut result = source.to_string();
-    for edit in sorted_edits {
+    for edit in unique_edits {
         if edit.start > result.len() || edit.end > result.len() {
             return Err(format!(
                 "Edit range {}..{} out of bounds for source length {}",
@@ -256,5 +278,31 @@ mod tests {
         let edits = vec![TextEdit::new(4, 9, "world")];
         let result = apply_fixes_to_source(source, &edits).unwrap();
         assert_eq!(result, "😀world");
+    }
+
+    #[test]
+    fn test_identical_edits_deduplicated() {
+        // When two lint rules produce the exact same fix, they should be deduplicated
+        let source = "hello world";
+        let edits = vec![
+            TextEdit::new(6, 11, "universe"),
+            TextEdit::new(6, 11, "universe"),  // Identical edit
+        ];
+        // Should succeed by deduplicating identical edits
+        let result = apply_fixes_to_source(source, &edits).unwrap();
+        assert_eq!(result, "hello universe");
+    }
+
+    #[test]
+    fn test_same_position_different_replacement_conflicts() {
+        // When two edits have the same position but different replacements, that's a real conflict
+        let source = "hello world";
+        let edits = vec![
+            TextEdit::new(6, 11, "universe"),
+            TextEdit::new(6, 11, "galaxy"),  // Same position, different replacement
+        ];
+        // This should fail - genuine conflict
+        let result = apply_fixes_to_source(source, &edits);
+        assert!(result.is_err());
     }
 }
