@@ -1,0 +1,9 @@
+# Expected warnings for camel_case lint test
+
+# Positive cases - these SHOULD trigger warnings
+camelCaseVar' is not in snake case
+
+# The warning should NOT appear for suppressed functions
+# We check that anotherCamelCase and yetAnotherCamelCase don't have "snake case" warnings
+! anotherCamelCase' is not in snake case
+! yetAnotherCamelCase' is not in snake case

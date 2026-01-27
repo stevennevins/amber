@@ -25,8 +25,10 @@ pub fn run_late_lints(
         walk_late(pass.as_mut(), &mut ctx, block);
     }
 
+    // Extract unknown lint warnings before consuming context
+    let unknown_lint_warnings = ctx.take_unknown_lint_warnings();
     let diagnostics = ctx.into_diagnostics();
-    LintRunResult::new(diagnostics)
+    LintRunResult::new(diagnostics).with_unknown_lint_warnings(unknown_lint_warnings)
 }
 
 /// Runs a single late lint pass on the given block.
@@ -67,6 +69,7 @@ pub fn lint_source(
         let late_result = run_late_lints(block, meta, options);
         result.diagnostics.extend(late_result.diagnostics);
         result.has_errors = result.has_errors || late_result.has_errors;
+        result.unknown_lint_warnings.extend(late_result.unknown_lint_warnings);
     }
 
     result

@@ -1,0 +1,13 @@
+# Expected warnings for unknown lint directive test
+
+# These should appear in warnings (unknown lints)
+unknown lint: `style::nested_if_elss`
+unknown lint: `nonexistent::lint_id`
+
+# The nested_if_else warning should also appear for test_typo_in_lint
+# since the allow directive has a typo and doesn't suppress the actual lint
+You should use if-chain instead of nested if else statements
+
+# These should NOT appear (valid lint IDs, properly suppressed)
+! test_valid_lint
+! test_valid_group

@@ -1,0 +1,37 @@
+// Test file for style::camel_case lint
+// This tests that camelCase identifiers trigger a warning and can be suppressed
+
+// This should trigger the camel_case warning
+fun test_triggers_warning() {
+    let camelCaseVar = 1
+    echo(camelCaseVar)
+}
+
+// This uses legacy #[allow_camel_case] to suppress the warning
+#[allow_camel_case]
+fun test_suppressed_legacy() {
+    let anotherCamelCase = 2
+    echo(anotherCamelCase)
+}
+
+// This uses new canonical #[allow(style::camel_case)] syntax
+#[allow(style::camel_case)]
+fun test_suppressed_canonical() {
+    let yetAnotherCamelCase = 3
+    echo(yetAnotherCamelCase)
+}
+
+// Snake_case should NOT trigger warnings
+fun test_valid_snake_case() {
+    let valid_name = 4
+    let another_valid_name = 5
+    echo(valid_name)
+    echo(another_valid_name)
+}
+
+main {
+    test_triggers_warning()
+    test_suppressed_legacy()
+    test_suppressed_canonical()
+    test_valid_snake_case()
+}

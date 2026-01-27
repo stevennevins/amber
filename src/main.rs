@@ -661,30 +661,29 @@ fn handle_lint_fix(input: PathBuf, lint_config: LintConfig, format: OutputFormat
         apply_fixes(&lint_diagnostics, &source_map)
     };
 
-    // Report fix results (only for file input, not stdin)
-    if !is_stdin {
-        if fix_result.applied > 0 {
-            println!("Applied {} fix(es) to {}", fix_result.applied, input_str);
-        }
-        if fix_result.skipped > 0 {
-            println!("Skipped {} conflicting fix(es)", fix_result.skipped);
-        }
-    }
-    for error in &fix_result.errors {
-        Message::new_err_msg(error.clone()).show();
-    }
-
-    // Show remaining messages and lint diagnostics
+    // Show results based on output format
     match format {
         OutputFormat::Text => {
+            // Report fix results (only for file input, not stdin)
+            if !is_stdin {
+                if fix_result.applied > 0 {
+                    println!("Applied {} fix(es) to {}", fix_result.applied, input_str);
+                }
+                if fix_result.skipped > 0 {
+                    println!("Skipped {} conflicting fix(es)", fix_result.skipped);
+                }
+            }
+            for error in &fix_result.errors {
+                Message::new_err_msg(error.clone()).show();
+            }
             messages.iter().for_each(|m| m.show());
         }
         OutputFormat::Json => {
-            // Output lint diagnostics using proper JSON format
-            if !lint_diagnostics.is_empty() {
-                println!("{}", format_diagnostics_json(&lint_diagnostics));
-            } else {
-                // Fall back to message-based JSON output if no lint diagnostics
+            // Build a comprehensive JSON output including fix results and diagnostics
+            let diagnostics_json = if !lint_diagnostics.is_empty() {
+                format_diagnostics_json(&lint_diagnostics)
+            } else if !messages.is_empty() {
+                // Fall back to message-based format if no lint diagnostics
                 let json_msgs: Vec<String> = messages.iter().map(|m| {
                     let level = if m.message.as_ref().map(|s| s.contains("Error")).unwrap_or(false) {
                         "error"
@@ -695,12 +694,24 @@ fn handle_lint_fix(input: PathBuf, lint_config: LintConfig, format: OutputFormat
                     let file = input_str.replace('\\', "\\\\").replace('"', "\\\"");
                     format!(r#"{{"level": "{}", "message": "{}", "file": "{}"}}"#, level, msg, file)
                 }).collect();
-                if !json_msgs.is_empty() {
-                    println!("[{}]", json_msgs.join(",\n  "));
-                } else {
-                    println!("[]");
-                }
-            }
+                format!("[{}]", json_msgs.join(",\n  "))
+            } else {
+                "[]".to_string()
+            };
+
+            // Build errors array
+            let errors_json: Vec<String> = fix_result.errors.iter().map(|e| {
+                format!(r#""{}""#, e.replace('\\', "\\\\").replace('"', "\\\""))
+            }).collect();
+
+            // Output combined JSON object with fix results and diagnostics
+            println!(
+                r#"{{"fix": {{"applied": {}, "skipped": {}, "errors": [{}]}}, "diagnostics": {}}}"#,
+                fix_result.applied,
+                fix_result.skipped,
+                errors_json.join(", "),
+                diagnostics_json
+            );
         }
     }
 

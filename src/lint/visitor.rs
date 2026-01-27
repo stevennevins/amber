@@ -38,9 +38,18 @@ fn walk_stmt_late<P: LateLintPass + ?Sized>(pass: &mut P, ctx: &mut LintContext,
                 // Apply function-level lint suppression from CC flags (legacy)
                 let mut overrides = cc_flags_to_lint_overrides(&func.flags);
                 // Apply lint directives (canonical format including warn/deny/forbid)
+                // Validate and collect unknown lint IDs
+                let mut unknown_lints: Vec<String> = Vec::new();
                 for directive in &func.lint_directives {
                     let level = directive_level_to_lint_level(directive.level);
+                    if !ctx.is_valid_lint_id(&directive.lint_id) {
+                        unknown_lints.push(directive.lint_id.clone());
+                    }
                     overrides.insert(directive.lint_id.clone(), level);
+                }
+                // Warn about unknown lints (after collecting to avoid multiple warnings)
+                for lint_id in unknown_lints {
+                    ctx.warn_unknown_lint(&lint_id);
                 }
                 ctx.push_scope(overrides);
 

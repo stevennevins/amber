@@ -366,6 +366,11 @@ impl AmberCompiler {
         // Add lint messages to parser metadata
         meta.messages.extend(lint_messages);
 
+        // Add unknown lint warnings as compiler messages
+        for warning in &result.unknown_lint_warnings {
+            meta.messages.push(Message::new_warn_msg(warning.clone()));
+        }
+
         if Self::env_flag_set(AMBER_DEBUG_TIME) {
             let pathname = self.path.clone().unwrap_or(String::from("unknown"));
             println!(

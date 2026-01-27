@@ -108,6 +108,8 @@ pub struct LintContext<'a> {
     scope_levels: Vec<HashMap<String, Level>>,
     /// Suppressed lints for current scope.
     suppressed: HashSet<String>,
+    /// Warnings about unknown lint IDs in source directives.
+    unknown_lint_warnings: Vec<String>,
 }
 
 impl<'a> LintContext<'a> {
@@ -119,6 +121,7 @@ impl<'a> LintContext<'a> {
             diagnostics: Vec::new(),
             scope_levels: Vec::new(),
             suppressed: HashSet::new(),
+            unknown_lint_warnings: Vec::new(),
         }
     }
 
@@ -130,6 +133,38 @@ impl<'a> LintContext<'a> {
     /// Returns the lint registry.
     pub fn registry(&self) -> &LintRegistry {
         self.registry
+    }
+
+    /// Validates a lint ID and returns true if it's known.
+    /// If unknown, returns false (caller can decide whether to warn).
+    pub fn is_valid_lint_id(&self, lint_id: &str) -> bool {
+        // Check if it's a valid lint ID
+        if self.registry.get(lint_id).is_some() {
+            return true;
+        }
+        // Check if it's a valid group name
+        if LintGroup::from_str(lint_id).is_some() {
+            return true;
+        }
+        false
+    }
+
+    /// Records a warning about an unknown lint ID in a source directive.
+    pub fn warn_unknown_lint(&mut self, lint_id: &str) {
+        self.unknown_lint_warnings.push(format!(
+            "unknown lint: `{}`. Did you spell it correctly?",
+            lint_id
+        ));
+    }
+
+    /// Returns warnings about unknown lint IDs found in source directives.
+    pub fn unknown_lint_warnings(&self) -> &[String] {
+        &self.unknown_lint_warnings
+    }
+
+    /// Takes the unknown lint warnings, leaving an empty vector.
+    pub fn take_unknown_lint_warnings(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.unknown_lint_warnings)
     }
 
     /// Pushes a new scope with optional lint level overrides.
@@ -380,6 +415,8 @@ pub struct LintRunResult {
     pub has_errors: bool,
     /// Statistics about the run.
     pub stats: LintRunStats,
+    /// Warnings about unknown lint IDs in source directives.
+    pub unknown_lint_warnings: Vec<String>,
 }
 
 impl LintRunResult {
@@ -389,7 +426,13 @@ impl LintRunResult {
             diagnostics,
             has_errors,
             stats: LintRunStats::default(),
+            unknown_lint_warnings: Vec::new(),
         }
+    }
+
+    pub fn with_unknown_lint_warnings(mut self, warnings: Vec<String>) -> Self {
+        self.unknown_lint_warnings = warnings;
+        self
     }
 }
 

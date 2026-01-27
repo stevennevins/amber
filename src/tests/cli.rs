@@ -4,6 +4,7 @@
 
 use crate::compiler::{AmberCompiler, CompilerOptions};
 use crate::testing::get_tests_to_run;
+use crate::lint;
 use crate::TestCommand;
 use std::path::PathBuf;
 
@@ -253,4 +254,145 @@ fn test_input_confirm_stdin() {
     assert!(output.status.success());
     let stdout = String::from_utf8(output.stdout).unwrap();
     assert!(stdout.contains("Continued"));
+}
+
+// ============================================
+// Lint CLI Tests
+// ============================================
+
+#[test]
+fn test_list_lints() {
+    let output = lint::list_lints();
+
+    // Verify output contains expected structure
+    assert!(output.contains("Available lints:"), "Should have header");
+
+    // Verify known lints are listed
+    assert!(output.contains("style::nested_if_else"), "Should list nested_if_else lint");
+    assert!(output.contains("style::camel_case"), "Should list camel_case lint");
+    assert!(output.contains("correctness::absurd_cast"), "Should list absurd_cast lint");
+
+    // Verify format includes default level
+    assert!(output.contains("default:"), "Should show default level");
+}
+
+#[test]
+fn test_explain_lint_known() {
+    // Test explaining a known lint
+    let explanation = lint::explain_lint("style::nested_if_else");
+    assert!(explanation.is_some(), "Should return explanation for known lint");
+
+    let text = explanation.unwrap();
+    assert!(text.contains("Lint: style::nested_if_else"), "Should contain lint ID");
+    assert!(text.contains("Group: style"), "Should contain group");
+    assert!(text.contains("Default level:"), "Should contain default level");
+    assert!(text.contains("Explanation:"), "Should contain explanation section");
+}
+
+#[test]
+fn test_explain_lint_unknown() {
+    // Test explaining an unknown lint
+    let explanation = lint::explain_lint("nonexistent::lint");
+    assert!(explanation.is_none(), "Should return None for unknown lint");
+}
+
+#[test]
+fn test_json_output_format() {
+    use crate::lint::diag::{LintDiagnostic, Suggestion, TextEdit, Applicability};
+    use crate::lint::ids::NESTED_IF_ELSE;
+    use crate::lint::levels::Level;
+    use heraclitus_compiler::prelude::PositionInfo;
+
+    // Create synthetic diagnostics to test JSON formatting
+    let span = PositionInfo {
+        path: Some("test.ab".to_string()),
+        position: heraclitus_compiler::prelude::Position::Pos(10, 5),
+        start: 100,
+        len: 20,
+        data: None,
+    };
+
+    let diagnostic = LintDiagnostic::new(
+        NESTED_IF_ELSE,
+        Level::Warn,
+        span,
+        "Use if-chain instead of nested if-else",
+    ).with_help("Consider using if-chain for better readability")
+     .with_suggestion(Suggestion::simple(
+         "Replace with if-chain",
+         100,
+         120,
+         "if x > 5 { ... } elif x > 3 { ... }",
+         Applicability::MachineApplicable,
+     ));
+
+    let diagnostics = vec![diagnostic];
+
+    // Format as JSON
+    let json_output = lint::output::format_diagnostics_json(&diagnostics);
+
+    // Verify JSON structure
+    assert!(json_output.starts_with('['), "JSON should start with array");
+    assert!(json_output.ends_with(']'), "JSON should end with array");
+    assert!(json_output.contains("\"lint_id\":"), "Should have lint_id field");
+    assert!(json_output.contains("\"level\":"), "Should have level field");
+    assert!(json_output.contains("\"message\":"), "Should have message field");
+    assert!(json_output.contains("style::nested_if_else"), "Should reference the lint");
+    assert!(json_output.contains("\"help\":"), "Should have help field");
+    assert!(json_output.contains("\"suggestions\":"), "Should have suggestions field");
+    assert!(json_output.contains("MachineApplicable"), "Should show applicability");
+}
+
+#[test]
+fn test_json_output_empty() {
+    // Test JSON output with no diagnostics
+    let json_output = lint::output::format_diagnostics_json(&[]);
+    assert_eq!(json_output, "[]", "Empty diagnostics should produce empty array");
+}
+
+#[test]
+fn test_config_file_parsing_integration() {
+    use crate::lint::config::{parse_config, ParsedConfig};
+    use crate::lint::context::LintConfig;
+    use crate::lint::ids::LintGroup;
+    use crate::lint::levels::Level;
+
+    // Create a config that allows nested_if_else and denies correctness lints
+    let config_content = r#"
+[lints]
+default = "warn"
+
+[lints.groups]
+correctness = "deny"
+
+[lints.rules]
+"style::nested_if_else" = "allow"
+"#;
+
+    // Parse the config
+    let parsed = parse_config(config_content).expect("Config should parse");
+
+    // Verify parsed values
+    assert_eq!(parsed.default, Some(Level::Warn));
+    assert_eq!(parsed.groups.get(&LintGroup::Correctness), Some(&Level::Deny));
+    assert_eq!(parsed.rules.get("style::nested_if_else"), Some(&Level::Allow));
+
+    // Apply to a LintConfig and verify settings
+    let mut lint_config = LintConfig::new();
+    parsed.apply_to(&mut lint_config);
+
+    // Use the registry to resolve levels
+    let registry = crate::lint::registry::global_registry();
+
+    // nested_if_else should be allowed (from rules section)
+    let level = lint_config.resolve_level("style::nested_if_else", registry);
+    assert_eq!(level, Level::Allow, "nested_if_else should be allowed per config");
+
+    // correctness lints should be denied (from groups section)
+    let level = lint_config.resolve_level("correctness::absurd_cast", registry);
+    assert_eq!(level, Level::Deny, "correctness lints should be denied per config");
+
+    // style lints (other than nested_if_else) should use default warn
+    let level = lint_config.resolve_level("style::camel_case", registry);
+    assert_eq!(level, Level::Warn, "other style lints should use default warn");
 }

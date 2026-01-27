@@ -1,0 +1,50 @@
+// Test file for unknown lint ID warnings in source directives
+
+// This should trigger "unknown lint" warning - typo in lint ID
+#[allow(style::nested_if_elss)]
+fun test_typo_in_lint(x: Num) {
+    if x > 5 {
+        echo("a")
+    } else {
+        if x > 3 {
+            echo("b")
+        }
+    }
+}
+
+// This should trigger "unknown lint" warning - non-existent lint
+#[warn(nonexistent::lint_id)]
+fun test_nonexistent_lint(x: Num) {
+    echo("test")
+}
+
+// Valid lint ID should NOT trigger a warning
+#[allow(style::nested_if_else)]
+fun test_valid_lint(x: Num) {
+    if x > 5 {
+        echo("a")
+    } else {
+        if x > 3 {
+            echo("b")
+        }
+    }
+}
+
+// Valid group name should NOT trigger a warning
+#[allow(style)]
+fun test_valid_group(x: Num) {
+    if x > 5 {
+        echo("a")
+    } else {
+        if x > 3 {
+            echo("b")
+        }
+    }
+}
+
+main {
+    test_typo_in_lint(4)
+    test_nonexistent_lint(4)
+    test_valid_lint(4)
+    test_valid_group(4)
+}
