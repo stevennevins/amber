@@ -14,9 +14,22 @@ fun test_nested_if() {
     }
 }
 
-// This version uses #[allow_nested_if_else] to suppress the warning
+// This version uses legacy #[allow_nested_if_else] to suppress the warning
 #[allow_nested_if_else]
-fun test_nested_if_suppressed() {
+fun test_nested_if_suppressed_legacy() {
+    let x = 10
+    if x > 5 {
+        echo "greater than 5"
+    } else {
+        if x > 3 {
+            echo "between 3 and 5"
+        }
+    }
+}
+
+// This version uses new canonical #[allow(style::nested_if_else)] syntax
+#[allow(style::nested_if_else)]
+fun test_nested_if_suppressed_canonical() {
     let x = 10
     if x > 5 {
         echo "greater than 5"
@@ -45,6 +58,7 @@ fun test_if_chain() {
 
 main {
     test_nested_if()
-    test_nested_if_suppressed()
+    test_nested_if_suppressed_legacy()
+    test_nested_if_suppressed_canonical()
     test_if_chain()
 }

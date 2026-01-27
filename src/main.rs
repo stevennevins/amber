@@ -280,29 +280,79 @@ fn create_output(command: &BuildCommand) -> PathBuf {
     }
 }
 
+/// Output format for diagnostics.
+enum OutputFormat {
+    Text,
+    Json,
+}
+
+impl OutputFormat {
+    fn from_str(s: &str) -> Self {
+        match s.to_lowercase().as_str() {
+            "json" => Self::Json,
+            _ => Self::Text,
+        }
+    }
+}
+
 fn compile_input(input: PathBuf, options: CompilerOptions) -> (String, bool) {
-    let input = input.to_string_lossy().to_string();
-    let amber_code = if input == "-" {
+    compile_input_with_format(input, options, OutputFormat::Text)
+}
+
+fn compile_input_with_format(input: PathBuf, options: CompilerOptions, format: OutputFormat) -> (String, bool) {
+    let input_str = input.to_string_lossy().to_string();
+    let amber_code = if input_str == "-" {
         let mut code = String::new();
         match stdin().read_to_string(&mut code) {
             Ok(_) => code,
             Err(err) => handle_err(err),
         }
     } else {
-        match fs::read_to_string(&input) {
+        match fs::read_to_string(&input_str) {
             Ok(code) => code,
             Err(err) => handle_err(err),
         }
     };
-    let compiler = AmberCompiler::new(amber_code, Some(input), options);
+    let compiler = AmberCompiler::new(amber_code, Some(input_str.clone()), options);
     let (messages, bash_code) = match compiler.compile() {
         Ok(result) => result,
         Err(err) => {
-            err.show();
+            match format {
+                OutputFormat::Text => err.show(),
+                OutputFormat::Json => {
+                    // Output error as JSON
+                    let msg = err.message.as_deref().unwrap_or("Unknown error");
+                    println!(r#"[{{"level": "error", "message": "{}"}}]"#,
+                        msg.replace('\\', "\\\\").replace('"', "\\\""));
+                }
+            }
             std::process::exit(1);
         }
     };
-    messages.iter().for_each(|m| m.show());
+
+    match format {
+        OutputFormat::Text => {
+            messages.iter().for_each(|m| m.show());
+        }
+        OutputFormat::Json => {
+            // Convert messages to JSON format
+            let json_msgs: Vec<String> = messages.iter().map(|m| {
+                let level = if m.message.as_ref().map(|s| s.contains("Error")).unwrap_or(false) {
+                    "error"
+                } else {
+                    "warn"
+                };
+                let msg = m.message.as_deref().unwrap_or("").replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n");
+                let file = input_str.replace('\\', "\\\\").replace('"', "\\\"");
+                format!(r#"{{"level": "{}", "message": "{}", "file": "{}"}}"#, level, msg, file)
+            }).collect();
+            if !json_msgs.is_empty() {
+                println!("[{}]", json_msgs.join(",\n  "));
+            } else {
+                println!("[]");
+            }
+        }
+    }
     (bash_code, !messages.is_empty())
 }
 
@@ -415,10 +465,12 @@ fn build_lint_config(
 }
 
 fn handle_check(command: CheckCommand) -> i32 {
+    let format = OutputFormat::from_str(&command.format);
+
     if command.no_lints {
         // Just compile, no lints
         let options = CompilerOptions::from_args(&command.no_proc, false, false, None);
-        compile_input(command.input, options);
+        compile_input_with_format(command.input, options, format);
         return 0;
     }
 
@@ -432,7 +484,7 @@ fn handle_check(command: CheckCommand) -> i32 {
 
     let options = CompilerOptions::from_args(&command.no_proc, false, false, None)
         .with_lints(lint_config);
-    let (_, has_messages) = compile_input(command.input, options);
+    let (_, has_messages) = compile_input_with_format(command.input, options, format);
 
     // Return non-zero if there were any warnings/errors (including lint errors)
     if has_messages { 1 } else { 0 }
@@ -468,6 +520,8 @@ fn handle_lint(command: LintCommand) -> i32 {
         }
     };
 
+    let format = OutputFormat::from_str(&command.format);
+
     let mut lint_config = build_lint_config(
         &command.allow,
         &command.warn,
@@ -484,7 +538,7 @@ fn handle_lint(command: LintCommand) -> i32 {
     // Compile and lint
     let options = CompilerOptions::from_args(&[], false, false, None)
         .with_lints(lint_config);
-    let (_, has_messages) = compile_input(input, options);
+    let (_, has_messages) = compile_input_with_format(input, options, format);
 
     // Return non-zero if there were any warnings/errors
     if has_messages { 1 } else { 0 }
