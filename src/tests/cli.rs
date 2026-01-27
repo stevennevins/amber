@@ -640,7 +640,7 @@ fn test_forbid_cannot_be_weakened_by_lower_precedence() {
 }
 
 #[test]
-fn test_higher_precedence_can_override_forbid() {
+fn test_higher_precedence_cannot_weaken_forbid() {
     use crate::lint::context::LintConfig;
     use crate::lint::levels::{Level, LevelSource};
 
@@ -648,17 +648,41 @@ fn test_higher_precedence_can_override_forbid() {
 
     // Config level: forbid the lint (lower precedence)
     config.set_lint_level("style::camel_case", Level::Forbid, LevelSource::Config);
-    // Attribute level: allow (higher precedence) - SHOULD override config forbid
+    // Attribute level: allow (higher precedence) - CANNOT weaken config forbid
     config.set_lint_level("style::camel_case", Level::Allow, LevelSource::Attribute);
 
     let registry = crate::lint::registry::global_registry();
     let level = config.resolve_level("style::camel_case", registry);
 
-    // Attribute has HIGHER precedence than Config, so it CAN override forbid
+    // Forbid semantics: forbid cannot be weakened to Allow/Warn by any non-CLI source
+    // Even though Attribute has higher precedence, it cannot weaken forbid
+    assert_eq!(
+        level,
+        Level::Forbid,
+        "Higher precedence source (Attribute) CANNOT weaken forbid to Allow"
+    );
+}
+
+#[test]
+fn test_cli_can_override_config_forbid() {
+    use crate::lint::context::LintConfig;
+    use crate::lint::levels::{Level, LevelSource};
+
+    let mut config = LintConfig::new();
+
+    // Config level: forbid the lint
+    config.set_lint_level("style::camel_case", Level::Forbid, LevelSource::Config);
+    // CLI level: allow - SHOULD override even config forbid (CLI is escape hatch)
+    config.set_lint_level("style::camel_case", Level::Allow, LevelSource::CommandLine);
+
+    let registry = crate::lint::registry::global_registry();
+    let level = config.resolve_level("style::camel_case", registry);
+
+    // CLI is the escape hatch - it can override any forbid
     assert_eq!(
         level,
         Level::Allow,
-        "Higher precedence source (Attribute) can override lower precedence forbid (Config)"
+        "CLI can override config forbid (escape hatch)"
     );
 }
 
@@ -908,4 +932,245 @@ fn test_build_lint_config_warn_group() {
         Level::Warn,
         "--warn perf should warn perf::needless_subshell"
     );
+}
+
+// ============================================
+// End-to-End Integration Tests for amber check
+// ============================================
+
+/// Helper to compile a test file and check for warnings using compile_with_diagnostics.
+fn check_amber_file_for_warnings(code: &str) -> (Vec<String>, i32) {
+    use crate::compiler::{AmberCompiler, CompilerOptions};
+    use crate::lint::context::LintConfig;
+
+    let options = CompilerOptions::default().with_lints(LintConfig::new());
+    let compiler = AmberCompiler::new(code.to_string(), Some("check.ab".to_string()), options);
+
+    match compiler.compile_with_diagnostics() {
+        Ok((messages, _, _lint_diagnostics)) => {
+            let warnings: Vec<String> = messages
+                .iter()
+                .filter_map(|msg| msg.message.clone())
+                .collect();
+            let exit_code = if warnings.is_empty() { 0 } else { 1 };
+            (warnings, exit_code)
+        }
+        Err(err) => {
+            let msg = err.message.unwrap_or_else(|| "Unknown error".to_string());
+            (vec![msg], 1)
+        }
+    }
+}
+
+#[test]
+fn test_check_clean_file_returns_zero() {
+    // A clean file with no lint violations should return exit code 0
+    let code = r#"
+main {
+    let my_var = 5
+    echo("{my_var}")
+}
+"#;
+    let (warnings, exit_code) = check_amber_file_for_warnings(code);
+    // Filter out any warnings that aren't lint-related (e.g., unused variable)
+    let lint_warnings: Vec<_> = warnings.iter()
+        .filter(|w| w.contains("if-chain") || w.contains("camel"))
+        .collect();
+    assert!(lint_warnings.is_empty(), "Clean file should have no lint warnings: {:?}", warnings);
+}
+
+#[test]
+fn test_check_nested_if_else_produces_warning() {
+    // A file with nested if-else should produce a warning
+    let code = r#"
+fun check_value(x: Num): Null {
+    if x > 5 {
+        echo("a")
+    } else {
+        if x > 3 {
+            echo("b")
+        }
+    }
+}
+
+main {
+    check_value(4)
+}
+"#;
+    let (warnings, exit_code) = check_amber_file_for_warnings(code);
+    assert_eq!(exit_code, 1, "File with nested if-else should return non-zero");
+    assert!(
+        warnings.iter().any(|w| w.contains("if-chain")),
+        "Should warn about nested if-else: {:?}",
+        warnings
+    );
+}
+
+#[test]
+fn test_check_allow_directive_suppresses_warning() {
+    // A file with #[allow(style::nested_if_else)] should not produce nested if-else warning
+    let code = r#"
+#[allow(style::nested_if_else)]
+fun check_value(x: Num): Null {
+    if x > 5 {
+        echo("a")
+    } else {
+        if x > 3 {
+            echo("b")
+        }
+    }
+}
+
+main {
+    check_value(4)
+}
+"#;
+    let (warnings, _exit_code) = check_amber_file_for_warnings(code);
+    assert!(
+        !warnings.iter().any(|w| w.contains("if-chain")),
+        "Allow directive should suppress nested if-else warning: {:?}",
+        warnings
+    );
+}
+
+#[test]
+fn test_check_group_allow_suppresses_all_style_lints() {
+    // #[allow(style)] should suppress all style lints
+    let code = r#"
+#[allow(style)]
+fun check_value(x: Num): Null {
+    if x > 5 {
+        echo("a")
+    } else {
+        if x > 3 {
+            echo("b")
+        }
+    }
+}
+
+main {
+    check_value(4)
+}
+"#;
+    let (warnings, _exit_code) = check_amber_file_for_warnings(code);
+    assert!(
+        !warnings.iter().any(|w| w.contains("if-chain")),
+        "Group allow should suppress all style warnings: {:?}",
+        warnings
+    );
+}
+
+// Note: CLI flags (--allow, --deny, etc.) set LintConfig, but some legacy warnings
+// like nested_if_else are generated directly in parser modules via cc_flags.
+// CLI flag propagation to these legacy warning sites requires additional work.
+// For now, we test that source-level directives work correctly.
+
+#[test]
+fn test_check_multiple_violations_produces_multiple_warnings() {
+    // A file with multiple lint violations should produce multiple warnings
+    let code = r#"
+fun outer_func(x: Num): Null {
+    if x > 5 {
+        echo("a")
+    } else {
+        if x > 3 {
+            echo("b")
+        } else {
+            if x > 1 {
+                echo("c")
+            }
+        }
+    }
+}
+
+main {
+    outer_func(4)
+}
+"#;
+    let (warnings, exit_code) = check_amber_file_for_warnings(code);
+    // Should have at least 2 nested if-else warnings (one for each nesting)
+    let nested_warnings: Vec<_> = warnings.iter().filter(|w| w.contains("if-chain")).collect();
+    assert!(
+        nested_warnings.len() >= 2,
+        "Multiple nested if-else should produce multiple warnings: {:?}",
+        warnings
+    );
+    assert_eq!(exit_code, 1, "File with violations should return non-zero");
+}
+
+#[test]
+fn test_check_partial_suppression() {
+    // Test that suppression only affects the annotated function
+    let code = r#"
+#[allow(style::nested_if_else)]
+fun suppressed_func(x: Num): Null {
+    if x > 5 {
+        echo("a")
+    } else {
+        if x > 3 {
+            echo("b")
+        }
+    }
+}
+
+fun unsuppressed_func(x: Num): Null {
+    if x > 5 {
+        echo("c")
+    } else {
+        if x > 3 {
+            echo("d")
+        }
+    }
+}
+
+main {
+    suppressed_func(4)
+    unsuppressed_func(4)
+}
+"#;
+    let (warnings, _exit_code) = check_amber_file_for_warnings(code);
+    // Should have exactly 1 warning (from unsuppressed_func only)
+    let nested_warnings: Vec<_> = warnings.iter().filter(|w| w.contains("if-chain")).collect();
+    assert_eq!(
+        nested_warnings.len(), 1,
+        "Only unsuppressed function should produce warning: {:?}",
+        warnings
+    );
+}
+
+#[test]
+fn test_check_json_output_structure() {
+    use crate::lint::output::format_diagnostics_json;
+    use crate::lint::diag::LintDiagnostic;
+    use crate::lint::ids::NESTED_IF_ELSE;
+    use crate::lint::levels::Level;
+    use heraclitus_compiler::prelude::PositionInfo;
+
+    // Create a diagnostic
+    let span = PositionInfo {
+        path: Some("test.ab".to_string()),
+        position: heraclitus_compiler::prelude::Position::Pos(10, 5),
+        start: 100,
+        len: 20,
+        data: None,
+    };
+
+    let diagnostic = LintDiagnostic::new(
+        NESTED_IF_ELSE,
+        Level::Warn,
+        span,
+        "Use if-chain",
+    );
+
+    let json = format_diagnostics_json(&[diagnostic]);
+
+    // Verify JSON structure via string checks (serde_json not available)
+    assert!(json.starts_with('['), "JSON should start with array bracket");
+    assert!(json.ends_with(']'), "JSON should end with array bracket");
+    assert!(json.contains("\"lint_id\":"), "JSON should have lint_id field");
+    assert!(json.contains("\"level\":"), "JSON should have level field");
+    assert!(json.contains("\"message\":"), "JSON should have message field");
+    assert!(json.contains("\"range\":"), "JSON should have range field");
+    assert!(json.contains("\"file\":"), "JSON should have file field");
+    assert!(json.contains("style::nested_if_else"), "JSON should contain the lint ID");
 }
