@@ -4,6 +4,7 @@
 
 pub mod style;
 pub mod correctness;
+pub mod complexity;
 
 use super::pass::BoxedLateLintPass;
 
@@ -11,7 +12,9 @@ use super::pass::BoxedLateLintPass;
 pub fn late_passes() -> Vec<BoxedLateLintPass> {
     vec![
         Box::new(style::NestedIfElsePass::new()),
+        Box::new(style::GenericReturnPass::new()),
         Box::new(correctness::UnreachableCodePass::new()),
         Box::new(correctness::AlwaysTrueConditionPass::new()),
+        Box::new(complexity::DeepNestingPass::new()),
     ]
 }
