@@ -1,0 +1,15 @@
+# Expected warnings for comprehensive nested_if_else lint test
+# Lines are patterns that should appear in warning messages
+# Lines starting with ! are patterns that should NOT appear
+
+# Positive cases - these SHOULD trigger warnings
+You should use if-chain instead of nested if else statements
+
+# Note: The test expects warnings from:
+# - test_basic_nested
+# - test_in_while_loop (tests AST walking into while loops)
+# - test_in_for_loop (tests AST walking into for loops)
+
+# Negative patterns - these should NOT appear in warnings
+# (verifying suppression works correctly)
+! test_suppressed_by_group

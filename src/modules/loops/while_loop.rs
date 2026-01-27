@@ -68,3 +68,10 @@ impl DocumentationModule for WhileLoop {
         "".to_string()
     }
 }
+
+impl WhileLoop {
+    /// Returns a reference to the loop block for AST walking.
+    pub fn get_block(&self) -> &Block {
+        &self.block
+    }
+}

@@ -43,6 +43,11 @@ impl LintConfig {
         self.lint_levels.insert(lint_id.to_string(), ResolvedLevel::new(level, source));
     }
 
+    /// Gets the resolved level with source for a specific lint, if explicitly set.
+    pub fn get_lint_level_with_source(&self, lint_id: &str) -> Option<&ResolvedLevel> {
+        self.lint_levels.get(lint_id)
+    }
+
     /// Sets the level for an entire group.
     pub fn set_group_level(&mut self, group: LintGroup, level: Level, source: LevelSource) {
         self.group_levels.insert(group, ResolvedLevel::new(level, source));
@@ -148,14 +153,33 @@ impl<'a> LintContext<'a> {
     }
 
     /// Checks if a lint is suppressed in the current scope.
+    ///
+    /// A lint is NOT suppressed if CLI explicitly enabled it (--warn, --deny, --forbid).
+    /// CLI overrides take precedence over source directives.
     pub fn is_suppressed(&self, lint_id: &str) -> bool {
+        // CLI overrides take precedence - if CLI set warn/deny/forbid, not suppressed
+        if let Some(resolved) = self.config.get_lint_level_with_source(lint_id) {
+            if matches!(resolved.source, LevelSource::CommandLine) {
+                // CLI explicitly set this lint - only suppressed if CLI set to Allow
+                return matches!(resolved.level, Level::Allow);
+            }
+        }
+
         if self.suppressed.contains(lint_id) {
             return true;
         }
 
-        // Check scope overrides
+        // Extract the group/category from the lint ID (e.g., "style" from "style::nested_if_else")
+        let group = lint_id.split("::").next().unwrap_or(lint_id);
+
+        // Check scope overrides (source directives)
         for scope in self.scope_levels.iter().rev() {
+            // Check for exact lint match
             if let Some(Level::Allow) = scope.get(lint_id) {
+                return true;
+            }
+            // Check for group-level override (e.g., #[allow(style)] suppresses style::*)
+            if let Some(Level::Allow) = scope.get(group) {
                 return true;
             }
         }
@@ -164,15 +188,38 @@ impl<'a> LintContext<'a> {
     }
 
     /// Resolves the effective level for a lint in the current context.
+    ///
+    /// Precedence order (highest to lowest):
+    /// 1. CLI flags (--allow, --warn, --deny, --forbid)
+    /// 2. Source directives (#[allow(...)], #[warn(...)], etc.)
+    /// 3. Config file settings
+    /// 4. Lint defaults
     pub fn effective_level(&self, lint_id: &str) -> Level {
-        // Check scope-level overrides first
+        // Check if CLI has explicitly set a level for this lint
+        if let Some(resolved) = self.config.get_lint_level_with_source(lint_id) {
+            if matches!(resolved.source, LevelSource::CommandLine) {
+                // CLI overrides everything, including source directives
+                // But check for forbid from CLI - can't be overridden at all
+                return resolved.level;
+            }
+        }
+
+        // Extract the group/category from the lint ID (e.g., "style" from "style::nested_if_else")
+        let group = lint_id.split("::").next().unwrap_or(lint_id);
+
+        // Check scope-level overrides (source directives like #[allow(...)])
         for scope in self.scope_levels.iter().rev() {
+            // Check for exact lint match first
             if let Some(level) = scope.get(lint_id) {
+                return *level;
+            }
+            // Check for group-level override (e.g., #[allow(style)] affects style::*)
+            if let Some(level) = scope.get(group) {
                 return *level;
             }
         }
 
-        // Fall back to config
+        // Fall back to config (includes config file and defaults)
         self.config.resolve_level(lint_id, self.registry)
     }
 

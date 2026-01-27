@@ -162,3 +162,13 @@ impl DocumentationModule for IfCondition {
         "".to_string()
     }
 }
+
+impl IfCondition {
+    /// Returns references to the true and false blocks for AST walking.
+    pub fn get_blocks(&self) -> (Option<&Block>, Option<&Block>) {
+        (
+            self.true_block.as_deref(),
+            self.false_block.as_deref(),
+        )
+    }
+}

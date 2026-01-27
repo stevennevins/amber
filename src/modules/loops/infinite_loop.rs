@@ -51,3 +51,10 @@ impl DocumentationModule for InfiniteLoop {
         "".to_string()
     }
 }
+
+impl InfiniteLoop {
+    /// Returns a reference to the loop block for AST walking.
+    pub fn get_block(&self) -> &Block {
+        &self.block
+    }
+}

@@ -363,7 +363,9 @@ fn compile_input_with_format(input: PathBuf, options: CompilerOptions, format: O
             }
         }
     }
-    let has_issues = !messages.is_empty() || !lint_diagnostics.is_empty();
+    // Check if there are any deny/forbid level lint diagnostics that should cause non-zero exit
+    let has_lint_errors = lint_diagnostics.iter().any(|d| d.level.is_error());
+    let has_issues = !messages.is_empty() || has_lint_errors;
     (bash_code, has_issues)
 }
 
@@ -439,6 +441,21 @@ fn handle_completion() {
     clap_complete::generate(Shell::Bash, &mut command, name, &mut io::stdout());
 }
 
+/// Validates a lint ID and warns if it's unknown.
+/// Returns true if valid (lint or group name), false otherwise.
+fn validate_lint_id(lint_id: &str, registry: &lint::registry::LintRegistry) {
+    // Check if it's a valid lint ID
+    if registry.get(lint_id).is_some() {
+        return;
+    }
+    // Check if it's a valid group name
+    if lint::ids::LintGroup::from_str(lint_id).is_some() {
+        return;
+    }
+    // Unknown lint - emit warning
+    Message::new_warn_msg(format!("unknown lint: `{}`", lint_id)).show();
+}
+
 /// Builds a LintConfig from CLI lint level arguments.
 fn build_lint_config(
     allow: &[String],
@@ -448,6 +465,7 @@ fn build_lint_config(
     input_path: Option<&PathBuf>,
 ) -> LintConfig {
     let mut config = LintConfig::new();
+    let registry = lint::registry::global_registry();
 
     // Load config file if present (in the same directory as input file, or current dir)
     if let Some(path) = input_path {
@@ -458,17 +476,21 @@ fn build_lint_config(
         }
     }
 
-    // Apply CLI overrides (highest precedence)
+    // Apply CLI overrides (highest precedence) with validation
     for lint_id in allow {
+        validate_lint_id(lint_id, registry);
         config.set_lint_level(lint_id, Level::Allow, LevelSource::CommandLine);
     }
     for lint_id in warn {
+        validate_lint_id(lint_id, registry);
         config.set_lint_level(lint_id, Level::Warn, LevelSource::CommandLine);
     }
     for lint_id in deny {
+        validate_lint_id(lint_id, registry);
         config.set_lint_level(lint_id, Level::Deny, LevelSource::CommandLine);
     }
     for lint_id in forbid {
+        validate_lint_id(lint_id, registry);
         config.set_lint_level(lint_id, Level::Forbid, LevelSource::CommandLine);
     }
 
@@ -556,20 +578,32 @@ fn handle_lint(command: LintCommand) -> i32 {
         .with_lints(lint_config);
     let (_, has_messages) = compile_input_with_format(input, options, format);
 
-    // Return non-zero if there were any warnings/errors
+    // Return non-zero if there were compilation errors or deny/forbid level lint diagnostics
     if has_messages { 1 } else { 0 }
 }
 
 /// Handles lint with --fix mode: compiles, collects diagnostics, and applies fixes.
 fn handle_lint_fix(input: PathBuf, lint_config: LintConfig, format: OutputFormat) -> i32 {
     let input_str = input.to_string_lossy().to_string();
+    let is_stdin = input_str == "-";
 
-    // Read the source file
-    let amber_code = match fs::read_to_string(&input_str) {
-        Ok(code) => code,
-        Err(err) => {
-            Message::new_err_msg(format!("Failed to read {}: {}", input_str, err)).show();
-            return 1;
+    // Read the source (from file or stdin)
+    let amber_code = if is_stdin {
+        let mut code = String::new();
+        match stdin().read_to_string(&mut code) {
+            Ok(_) => code,
+            Err(err) => {
+                Message::new_err_msg(format!("Failed to read from stdin: {}", err)).show();
+                return 1;
+            }
+        }
+    } else {
+        match fs::read_to_string(&input_str) {
+            Ok(code) => code,
+            Err(err) => {
+                Message::new_err_msg(format!("Failed to read {}: {}", input_str, err)).show();
+                return 1;
+            }
         }
     };
 
@@ -587,17 +621,54 @@ fn handle_lint_fix(input: PathBuf, lint_config: LintConfig, format: OutputFormat
     };
 
     // Apply fixes from lint diagnostics
-    let mut source_map: HashMap<String, String> = HashMap::new();
-    source_map.insert(input_str.clone(), amber_code);
+    let fix_result = if is_stdin {
+        // For stdin, apply fixes in memory and output to stdout
+        use lint::diag::{Applicability, TextEdit};
+        use lint::fix::apply_fixes_to_source;
 
-    let fix_result = apply_fixes(&lint_diagnostics, &source_map);
+        // Collect all machine-applicable edits
+        let edits: Vec<TextEdit> = lint_diagnostics
+            .iter()
+            .flat_map(|diag| &diag.suggestions)
+            .filter(|s| s.applicability == Applicability::MachineApplicable)
+            .flat_map(|s| &s.edits)
+            .cloned()
+            .collect();
 
-    // Report fix results
-    if fix_result.applied > 0 {
-        println!("Applied {} fix(es) to {}", fix_result.applied, input_str);
-    }
-    if fix_result.skipped > 0 {
-        println!("Skipped {} conflicting fix(es)", fix_result.skipped);
+        let mut result = lint::fix::FixResult::new();
+        if !edits.is_empty() {
+            match apply_fixes_to_source(&amber_code, &edits) {
+                Ok(fixed_code) => {
+                    result.applied = edits.len();
+                    // Output fixed code to stdout
+                    print!("{}", fixed_code);
+                }
+                Err(err) => {
+                    result.errors.push(err);
+                    // Output original code on error
+                    print!("{}", amber_code);
+                }
+            }
+        } else {
+            // No fixes to apply, output original code
+            print!("{}", amber_code);
+        }
+        result
+    } else {
+        // For files, use the normal file-based fix application
+        let mut source_map: HashMap<String, String> = HashMap::new();
+        source_map.insert(input_str.clone(), amber_code);
+        apply_fixes(&lint_diagnostics, &source_map)
+    };
+
+    // Report fix results (only for file input, not stdin)
+    if !is_stdin {
+        if fix_result.applied > 0 {
+            println!("Applied {} fix(es) to {}", fix_result.applied, input_str);
+        }
+        if fix_result.skipped > 0 {
+            println!("Skipped {} conflicting fix(es)", fix_result.skipped);
+        }
     }
     for error in &fix_result.errors {
         Message::new_err_msg(error.clone()).show();
@@ -633,8 +704,9 @@ fn handle_lint_fix(input: PathBuf, lint_config: LintConfig, format: OutputFormat
         }
     }
 
-    // Return non-zero if there were errors or unfixed warnings
-    if !fix_result.errors.is_empty() || !messages.is_empty() || !lint_diagnostics.is_empty() { 1 } else { 0 }
+    // Return non-zero if there were errors or deny/forbid level lint diagnostics
+    let has_lint_errors = lint_diagnostics.iter().any(|d| d.level.is_error());
+    if !fix_result.errors.is_empty() || !messages.is_empty() || has_lint_errors { 1 } else { 0 }
 }
 
 #[cfg(windows)]

@@ -1,0 +1,121 @@
+// Comprehensive test file for style::nested_if_else lint
+// Tests various scenarios including:
+// - Nested if-else in different contexts (loops, functions)
+// - Negative cases (code that should NOT trigger)
+// - Group-level suppression (#[allow(style)])
+
+// ============================================
+// Positive cases - SHOULD trigger warning
+// ============================================
+
+// Basic nested if-else
+fun test_basic_nested(x: Num) {
+    if x > 5 {
+        echo("a")
+    } else {
+        if x > 3 {
+            echo("b")
+        }
+    }
+}
+
+// Nested if-else inside a while loop (tests AST walking into loops)
+fun test_in_while_loop(x: Num) {
+    let y = x
+    while y > 0 {
+        if y > 5 {
+            echo("a")
+        } else {
+            if y > 3 {
+                echo("b")
+            }
+        }
+        y -= 1
+    }
+}
+
+// Nested if-else inside a for loop (tests AST walking into iter loops)
+fun test_in_for_loop(arr: [Num]) {
+    for i in arr {
+        if i > 5 {
+            echo("a")
+        } else {
+            if i > 3 {
+                echo("b")
+            }
+        }
+    }
+}
+
+// ============================================
+// Negative cases - should NOT trigger warning
+// ============================================
+
+// Simple if without else - should NOT trigger
+fun test_simple_if(x: Num) {
+    if x > 5 {
+        echo("yes")
+    }
+}
+
+// If-else without nested if - should NOT trigger
+fun test_simple_if_else(x: Num) {
+    if x > 5 {
+        echo("yes")
+    } else {
+        echo("no")
+    }
+}
+
+// Proper if-chain syntax - should NOT trigger
+fun test_if_chain(x: Num) {
+    if {
+        x > 5 {
+            echo("a")
+        }
+        x > 3 {
+            echo("b")
+        }
+        else {
+            echo("c")
+        }
+    }
+}
+
+// Nested if in true branch (not in else) - should NOT trigger
+fun test_nested_in_true_branch(x: Num) {
+    if x > 5 {
+        if x > 10 {
+            echo("big")
+        }
+    } else {
+        echo("small")
+    }
+}
+
+// ============================================
+// Suppression tests
+// ============================================
+
+// Suppressed with group-level directive
+#[allow(style)]
+fun test_suppressed_by_group(x: Num) {
+    if x > 5 {
+        echo("a")
+    } else {
+        if x > 3 {
+            echo("b")
+        }
+    }
+}
+
+main {
+    test_basic_nested(4)
+    test_in_while_loop(10)
+    test_in_for_loop([1, 4, 7])
+    test_simple_if(4)
+    test_simple_if_else(4)
+    test_if_chain(4)
+    test_nested_in_true_branch(12)
+    test_suppressed_by_group(4)
+}

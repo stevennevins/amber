@@ -218,3 +218,17 @@ impl DocumentationModule for IfChain {
         "".to_string()
     }
 }
+
+impl IfChain {
+    /// Returns references to all blocks for AST walking.
+    /// Returns a vector of references to condition blocks plus the optional false block.
+    pub fn get_blocks(&self) -> Vec<&Block> {
+        let mut blocks: Vec<&Block> = self.cond_blocks.iter()
+            .map(|(_, _, block)| block)
+            .collect();
+        if let Some((_, false_block)) = &self.false_block {
+            blocks.push(false_block.as_ref());
+        }
+        blocks
+    }
+}

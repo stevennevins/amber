@@ -55,11 +55,21 @@ fn walk_stmt_late<P: LateLintPass + ?Sized>(pass: &mut P, ctx: &mut LintContext,
             }
             StmtType::IfCondition(if_cond) => {
                 pass.check_if(ctx, if_cond);
-                // IfCondition fields are private, pass handles internals
+                // Walk into the if/else blocks
+                let (true_block, false_block) = if_cond.get_blocks();
+                if let Some(block) = true_block {
+                    walk_block_late(pass, ctx, block);
+                }
+                if let Some(block) = false_block {
+                    walk_block_late(pass, ctx, block);
+                }
             }
             StmtType::IfChain(if_chain) => {
                 pass.check_if_chain(ctx, if_chain);
-                // IfChain fields are private, pass handles internals
+                // Walk into all condition blocks and the else block
+                for block in if_chain.get_blocks() {
+                    walk_block_late(pass, ctx, block);
+                }
             }
             StmtType::Main(main) => {
                 walk_block_late(pass, ctx, &main.block);
@@ -70,8 +80,16 @@ fn walk_stmt_late<P: LateLintPass + ?Sized>(pass: &mut P, ctx: &mut LintContext,
             StmtType::Return(ret) => {
                 walk_expr_late(pass, ctx, &ret.expr);
             }
-            // For other statement types with private fields,
-            // the pass can handle them via check_stmt
+            StmtType::WhileLoop(while_loop) => {
+                walk_block_late(pass, ctx, while_loop.get_block());
+            }
+            StmtType::InfiniteLoop(infinite_loop) => {
+                walk_block_late(pass, ctx, infinite_loop.get_block());
+            }
+            StmtType::IterLoop(iter_loop) => {
+                walk_block_late(pass, ctx, &iter_loop.block);
+            }
+            // For other statement types, no nested blocks to walk
             _ => {}
         }
     }

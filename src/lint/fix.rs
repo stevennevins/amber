@@ -111,7 +111,11 @@ pub fn apply_fixes(diagnostics: &[LintDiagnostic], source_map: &HashMap<String, 
         // Apply non-conflicting edits
         let mut modified_source = source;
         for edit in applicable_edits {
-            if edit.start <= modified_source.len() && edit.end <= modified_source.len() {
+            if edit.start <= modified_source.len()
+                && edit.end <= modified_source.len()
+                && modified_source.is_char_boundary(edit.start)
+                && modified_source.is_char_boundary(edit.end)
+            {
                 modified_source.replace_range(edit.start..edit.end, &edit.replacement);
                 result.applied += 1;
             } else {
@@ -154,9 +158,7 @@ pub fn apply_fixes_to_source(source: &str, edits: &[TextEdit]) -> Result<String,
     // Apply edits
     let mut result = source.to_string();
     for edit in sorted_edits {
-        if edit.start <= result.len() && edit.end <= result.len() {
-            result.replace_range(edit.start..edit.end, &edit.replacement);
-        } else {
+        if edit.start > result.len() || edit.end > result.len() {
             return Err(format!(
                 "Edit range {}..{} out of bounds for source length {}",
                 edit.start,
@@ -164,6 +166,20 @@ pub fn apply_fixes_to_source(source: &str, edits: &[TextEdit]) -> Result<String,
                 result.len()
             ));
         }
+        // Validate UTF-8 char boundaries to prevent panic on multibyte characters
+        if !result.is_char_boundary(edit.start) {
+            return Err(format!(
+                "Edit start position {} is not a valid UTF-8 character boundary",
+                edit.start
+            ));
+        }
+        if !result.is_char_boundary(edit.end) {
+            return Err(format!(
+                "Edit end position {} is not a valid UTF-8 character boundary",
+                edit.end
+            ));
+        }
+        result.replace_range(edit.start..edit.end, &edit.replacement);
     }
 
     Ok(result)
@@ -217,5 +233,26 @@ mod tests {
         let edits = vec![TextEdit::delete(5, 11)];
         let result = apply_fixes_to_source(source, &edits).unwrap();
         assert_eq!(result, "hello");
+    }
+
+    #[test]
+    fn test_utf8_boundary_validation() {
+        // 😀 is 4 bytes in UTF-8 (bytes 0-3)
+        let source = "😀hello";
+        // Try to edit at byte 1, which is in the middle of the emoji
+        let edits = vec![TextEdit::new(1, 4, "x")];
+        let result = apply_fixes_to_source(source, &edits);
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("UTF-8 character boundary"));
+    }
+
+    #[test]
+    fn test_utf8_valid_edit() {
+        // 😀 is 4 bytes in UTF-8 (bytes 0-3)
+        let source = "😀hello";
+        // Edit starting at byte 4 (after the emoji) is valid
+        let edits = vec![TextEdit::new(4, 9, "world")];
+        let result = apply_fixes_to_source(source, &edits).unwrap();
+        assert_eq!(result, "😀world");
     }
 }
