@@ -1,0 +1,9 @@
+// Placeholder fix test
+// This test demonstrates the fix test infrastructure
+// When lints with auto-fixes are added, real fix tests should be added
+
+fun main() {
+    echo("Hello, World!")
+}
+
+main()

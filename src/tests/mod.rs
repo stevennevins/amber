@@ -18,6 +18,7 @@ mod validity;
 mod erroring;
 mod warning;
 mod test_mode;
+mod lints;
 
 #[macro_export]
 macro_rules! unwrap_fragment {

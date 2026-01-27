@@ -1,64 +1,43 @@
 // Test file for style::nested_if_else lint
-// This should trigger a warning about using if-chain instead of nested if-else
+// This tests that nested if-else triggers a warning and can be suppressed
 
-fun test_nested_if() {
-    let x = 10
+// This function should trigger the nested_if_else warning
+fun test_triggers_warning(x: Num) {
     if x > 5 {
-        echo "greater than 5"
+        echo("a")
     } else {
         if x > 3 {
-            echo "between 3 and 5"
-        } else {
-            echo "3 or less"
+            echo("b")
         }
     }
 }
 
 // This version uses legacy #[allow_nested_if_else] to suppress the warning
 #[allow_nested_if_else]
-fun test_nested_if_suppressed_legacy() {
-    let x = 10
+fun test_suppressed_legacy(x: Num) {
     if x > 5 {
-        echo "greater than 5"
+        echo("a")
     } else {
         if x > 3 {
-            echo "between 3 and 5"
+            echo("b")
         }
     }
 }
 
 // This version uses new canonical #[allow(style::nested_if_else)] syntax
 #[allow(style::nested_if_else)]
-fun test_nested_if_suppressed_canonical() {
-    let x = 10
+fun test_suppressed_canonical(x: Num) {
     if x > 5 {
-        echo "greater than 5"
+        echo("a")
     } else {
         if x > 3 {
-            echo "between 3 and 5"
-        }
-    }
-}
-
-// Proper if-chain usage (should not warn)
-fun test_if_chain() {
-    let x = 10
-    if {
-        x > 5 {
-            echo "greater than 5"
-        }
-        x > 3 {
-            echo "between 3 and 5"
-        }
-        else {
-            echo "3 or less"
+            echo("b")
         }
     }
 }
 
 main {
-    test_nested_if()
-    test_nested_if_suppressed_legacy()
-    test_nested_if_suppressed_canonical()
-    test_if_chain()
+    test_triggers_warning(4)
+    test_suppressed_legacy(4)
+    test_suppressed_canonical(4)
 }

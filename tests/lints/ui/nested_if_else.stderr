@@ -1,0 +1,6 @@
+# Expected warnings for nested_if_else lint test
+# Lines are patterns that should appear in warning messages
+# Lines starting with ! are patterns that should NOT appear
+
+# The first function (test_triggers_warning) should trigger the nested_if_else warning
+You should use if-chain instead of nested if else statements
