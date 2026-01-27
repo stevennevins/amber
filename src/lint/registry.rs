@@ -1,7 +1,12 @@
 //! Lint registry for managing lint definitions, groups, and passes.
 
 use std::collections::HashMap;
-use super::ids::{LintId, LintGroup, NESTED_IF_ELSE, CAMEL_CASE, ABSURD_CAST, DEAD_CODE};
+use super::ids::{
+    LintId, LintGroup,
+    NESTED_IF_ELSE, CAMEL_CASE, GENERIC_RETURN,
+    ABSURD_CAST, DEAD_CODE, UNREACHABLE_CODE, ALWAYS_TRUE_CONDITION,
+    DEEP_NESTING, NEEDLESS_SUBSHELL, REQUIRES_BASH_5,
+};
 use super::levels::Level;
 
 /// A complete definition of a lint rule.
@@ -162,6 +167,104 @@ if false {
 ```
 
 To suppress this lint, add `#[allow(correctness::dead_code)]` to the function."#,
+            false,
+        ));
+
+        self.register(LintDefinition::new(
+            GENERIC_RETURN,
+            LintGroup::Style,
+            Level::Warn,
+            "generic return type could be more specific",
+            r#"This lint detects functions that return a generic type when a more
+specific type could be used for better type safety and clarity.
+
+To suppress this lint, add `#[allow(style::generic_return)]` to the function."#,
+            false,
+        ));
+
+        self.register(LintDefinition::new(
+            UNREACHABLE_CODE,
+            LintGroup::Correctness,
+            Level::Warn,
+            "code after a return statement will never execute",
+            r#"This lint detects statements that appear after an unconditional
+return, break, continue, or fail statement and will never be executed.
+
+Example of code that triggers this lint:
+```
+fun example() {
+    return 42
+    echo "This will never run"  // unreachable
+}
+```
+
+To suppress this lint, add `#[allow(correctness::unreachable_code)]` to the function."#,
+            false,
+        ));
+
+        self.register(LintDefinition::new(
+            ALWAYS_TRUE_CONDITION,
+            LintGroup::Correctness,
+            Level::Warn,
+            "condition is always true or always false",
+            r#"This lint detects conditions that can be evaluated at compile time
+and will always have the same boolean result.
+
+Example of code that triggers this lint:
+```
+if 1 > 0 {  // always true
+    echo "This always runs"
+}
+```
+
+To suppress this lint, add `#[allow(correctness::always_true_condition)]` to the function."#,
+            false,
+        ));
+
+        // Complexity lints
+        self.register(LintDefinition::new(
+            DEEP_NESTING,
+            LintGroup::Complexity,
+            Level::Allow,
+            "code has excessive nesting depth",
+            r#"This lint detects code with deeply nested control structures that
+may be difficult to read and maintain.
+
+Consider refactoring deeply nested code into separate functions or
+using early returns to reduce nesting.
+
+To suppress this lint, add `#[allow(complexity::deep_nesting)]` to the function."#,
+            false,
+        ));
+
+        // Performance lints
+        self.register(LintDefinition::new(
+            NEEDLESS_SUBSHELL,
+            LintGroup::Perf,
+            Level::Warn,
+            "subshell is unnecessary and adds overhead",
+            r#"This lint detects command substitutions or subshells that are
+created unnecessarily, adding process overhead.
+
+Consider using variable assignments or built-in operations instead.
+
+To suppress this lint, add `#[allow(perf::needless_subshell)]` to the function."#,
+            false,
+        ));
+
+        // Bash compatibility lints
+        self.register(LintDefinition::new(
+            REQUIRES_BASH_5,
+            LintGroup::Bash,
+            Level::Warn,
+            "feature requires Bash 5.0 or later",
+            r#"This lint detects usage of features that require Bash 5.0 or later,
+which may not be available on older systems.
+
+Consider using alternative constructs for better compatibility, or
+ensure your target environment has Bash 5.0+.
+
+To suppress this lint, add `#[allow(bash::requires_bash_5)]` to the function."#,
             false,
         ));
     }

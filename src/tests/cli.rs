@@ -396,3 +396,171 @@ correctness = "deny"
     let level = lint_config.resolve_level("style::camel_case", registry);
     assert_eq!(level, Level::Warn, "other style lints should use default warn");
 }
+
+// ============================================
+// CLI Flag Tests
+// ============================================
+
+#[test]
+fn test_cli_allow_single_lint() {
+    use crate::lint::context::LintConfig;
+    use crate::lint::levels::{Level, LevelSource};
+
+    let mut config = LintConfig::new();
+    // Simulate --allow style::nested_if_else
+    config.set_lint_level("style::nested_if_else", Level::Allow, LevelSource::CommandLine);
+
+    let registry = crate::lint::registry::global_registry();
+    let level = config.resolve_level("style::nested_if_else", registry);
+    assert_eq!(level, Level::Allow, "--allow should set lint to Allow");
+
+    // Other lints should still use defaults
+    let level = config.resolve_level("style::camel_case", registry);
+    assert_eq!(level, Level::Warn, "Other lints should use default");
+}
+
+#[test]
+fn test_cli_warn_lint() {
+    use crate::lint::context::LintConfig;
+    use crate::lint::levels::{Level, LevelSource};
+    use crate::lint::ids::LintGroup;
+
+    let mut config = LintConfig::new();
+    // First set group to allow, then override specific lint to warn
+    config.set_group_level(LintGroup::Style, Level::Allow, LevelSource::Config);
+    config.set_lint_level("style::nested_if_else", Level::Warn, LevelSource::CommandLine);
+
+    let registry = crate::lint::registry::global_registry();
+    // CLI override should win
+    let level = config.resolve_level("style::nested_if_else", registry);
+    assert_eq!(level, Level::Warn, "--warn should set lint to Warn");
+}
+
+#[test]
+fn test_cli_deny_lint() {
+    use crate::lint::context::LintConfig;
+    use crate::lint::levels::{Level, LevelSource};
+
+    let mut config = LintConfig::new();
+    // Simulate --deny correctness::absurd_cast
+    config.set_lint_level("correctness::absurd_cast", Level::Deny, LevelSource::CommandLine);
+
+    let registry = crate::lint::registry::global_registry();
+    let level = config.resolve_level("correctness::absurd_cast", registry);
+    assert_eq!(level, Level::Deny, "--deny should set lint to Deny");
+}
+
+#[test]
+fn test_cli_forbid_lint() {
+    use crate::lint::context::LintConfig;
+    use crate::lint::levels::{Level, LevelSource};
+
+    let mut config = LintConfig::new();
+    // Simulate --forbid style::nested_if_else
+    config.set_lint_level("style::nested_if_else", Level::Forbid, LevelSource::CommandLine);
+
+    let registry = crate::lint::registry::global_registry();
+    let level = config.resolve_level("style::nested_if_else", registry);
+    assert_eq!(level, Level::Forbid, "--forbid should set lint to Forbid");
+}
+
+#[test]
+fn test_cli_allow_group() {
+    use crate::lint::context::LintConfig;
+    use crate::lint::levels::{Level, LevelSource};
+    use crate::lint::ids::LintGroup;
+
+    let mut config = LintConfig::new();
+    // Simulate --allow style (entire group)
+    config.set_group_level(LintGroup::Style, Level::Allow, LevelSource::CommandLine);
+
+    let registry = crate::lint::registry::global_registry();
+
+    // All style lints should be allowed
+    assert_eq!(
+        config.resolve_level("style::nested_if_else", registry),
+        Level::Allow,
+        "style::nested_if_else should be allowed"
+    );
+    assert_eq!(
+        config.resolve_level("style::camel_case", registry),
+        Level::Allow,
+        "style::camel_case should be allowed"
+    );
+
+    // Other groups should use defaults
+    assert_eq!(
+        config.resolve_level("correctness::absurd_cast", registry),
+        Level::Warn,
+        "correctness lints should use default warn"
+    );
+}
+
+#[test]
+fn test_cli_deny_group() {
+    use crate::lint::context::LintConfig;
+    use crate::lint::levels::{Level, LevelSource};
+    use crate::lint::ids::LintGroup;
+
+    let mut config = LintConfig::new();
+    // Simulate --deny correctness (entire group)
+    config.set_group_level(LintGroup::Correctness, Level::Deny, LevelSource::CommandLine);
+
+    let registry = crate::lint::registry::global_registry();
+
+    // All correctness lints should be denied
+    assert_eq!(
+        config.resolve_level("correctness::absurd_cast", registry),
+        Level::Deny,
+        "correctness::absurd_cast should be denied"
+    );
+    assert_eq!(
+        config.resolve_level("correctness::dead_code", registry),
+        Level::Deny,
+        "correctness::dead_code should be denied"
+    );
+}
+
+#[test]
+fn test_cli_precedence_over_config() {
+    use crate::lint::context::LintConfig;
+    use crate::lint::levels::{Level, LevelSource};
+
+    let mut config = LintConfig::new();
+    // Config sets allow
+    config.set_lint_level("style::nested_if_else", Level::Allow, LevelSource::Config);
+    // CLI sets deny (should win)
+    config.set_lint_level("style::nested_if_else", Level::Deny, LevelSource::CommandLine);
+
+    let registry = crate::lint::registry::global_registry();
+    let level = config.resolve_level("style::nested_if_else", registry);
+    assert_eq!(level, Level::Deny, "CLI should override config");
+}
+
+#[test]
+fn test_cli_specific_overrides_group() {
+    use crate::lint::context::LintConfig;
+    use crate::lint::levels::{Level, LevelSource};
+    use crate::lint::ids::LintGroup;
+
+    let mut config = LintConfig::new();
+    // Group: allow all style
+    config.set_group_level(LintGroup::Style, Level::Allow, LevelSource::CommandLine);
+    // Specific: deny one style lint
+    config.set_lint_level("style::nested_if_else", Level::Deny, LevelSource::CommandLine);
+
+    let registry = crate::lint::registry::global_registry();
+
+    // Specific lint should use specific setting
+    assert_eq!(
+        config.resolve_level("style::nested_if_else", registry),
+        Level::Deny,
+        "Specific lint setting should override group"
+    );
+    // Other style lints should use group setting
+    assert_eq!(
+        config.resolve_level("style::camel_case", registry),
+        Level::Allow,
+        "Other style lints should use group allow"
+    );
+}
