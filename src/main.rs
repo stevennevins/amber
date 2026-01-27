@@ -114,6 +114,11 @@ struct CheckCommand {
     #[arg(long, verbatim_doc_comment)]
     no_proc: Vec<String>,
 
+    /// Path to lint configuration file
+    /// If not specified, searches for .amber-lint.toml in parent directories
+    #[arg(long, value_name = "FILE")]
+    config: Option<PathBuf>,
+
     /// Set lint level to allow (disable lint)
     #[arg(long = "allow", short = 'A', value_name = "LINT")]
     allow: Vec<String>,
@@ -144,6 +149,11 @@ struct LintCommand {
     /// Input filename ('-' to read from stdin)
     /// Not required when using --list-lints or --explain
     input: Option<PathBuf>,
+
+    /// Path to lint configuration file
+    /// If not specified, searches for .amber-lint.toml in parent directories
+    #[arg(long, value_name = "FILE")]
+    config: Option<PathBuf>,
 
     /// Set lint level to allow (disable lint)
     #[arg(long = "allow", short = 'A', value_name = "LINT")]
@@ -463,12 +473,23 @@ fn build_lint_config(
     deny: &[String],
     forbid: &[String],
     input_path: Option<&PathBuf>,
-) -> LintConfig {
+    explicit_config: Option<&PathBuf>,
+) -> Result<LintConfig, String> {
     let mut config = LintConfig::new();
     let registry = lint::registry::global_registry();
 
-    // Load config file if present (in the same directory as input file, or current dir)
-    if let Some(path) = input_path {
+    // Load config file - explicit path takes precedence over search
+    if let Some(config_path) = explicit_config {
+        match lint::config::load_config_file(config_path) {
+            Ok(parsed) => {
+                parsed.apply_to(&mut config);
+            }
+            Err(e) => {
+                return Err(format!("Failed to load config file '{}': {}", config_path.display(), e));
+            }
+        }
+    } else if let Some(path) = input_path {
+        // Fall back to searching for config file
         if let Some(parent) = path.parent() {
             if let Some(parsed) = find_and_load_config(parent) {
                 parsed.apply_to(&mut config);
@@ -494,7 +515,7 @@ fn build_lint_config(
         config.set_lint_level(lint_id, Level::Forbid, LevelSource::CommandLine);
     }
 
-    config
+    Ok(config)
 }
 
 fn handle_check(command: CheckCommand) -> i32 {
@@ -507,13 +528,20 @@ fn handle_check(command: CheckCommand) -> i32 {
         return 0;
     }
 
-    let lint_config = build_lint_config(
+    let lint_config = match build_lint_config(
         &command.allow,
         &command.warn,
         &command.deny,
         &command.forbid,
         Some(&command.input),
-    );
+        command.config.as_ref(),
+    ) {
+        Ok(config) => config,
+        Err(e) => {
+            Message::new_err_msg(e).show();
+            return 1;
+        }
+    };
 
     let options = CompilerOptions::from_args(&command.no_proc, false, false, None)
         .with_lints(lint_config);
@@ -555,13 +583,20 @@ fn handle_lint(command: LintCommand) -> i32 {
 
     let format = OutputFormat::from_str(&command.format);
 
-    let mut lint_config = build_lint_config(
+    let mut lint_config = match build_lint_config(
         &command.allow,
         &command.warn,
         &command.deny,
         &command.forbid,
         Some(&input),
-    );
+        command.config.as_ref(),
+    ) {
+        Ok(config) => config,
+        Err(e) => {
+            Message::new_err_msg(e).show();
+            return 1;
+        }
+    };
 
     // Enable fix mode if requested
     if command.fix {

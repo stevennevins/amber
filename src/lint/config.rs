@@ -108,8 +108,9 @@ pub fn parse_config(content: &str) -> Result<ParsedConfig, ConfigError> {
     let mut config = ParsedConfig::default();
     let mut current_section = "";
 
-    for line in content.lines() {
+    for (line_num, line) in content.lines().enumerate() {
         let line = line.trim();
+        let line_num = line_num + 1; // 1-indexed for error messages
 
         // Skip empty lines and comments
         if line.is_empty() || line.starts_with('#') {
@@ -117,18 +118,46 @@ pub fn parse_config(content: &str) -> Result<ParsedConfig, ConfigError> {
         }
 
         // Section headers
-        if line.starts_with('[') && line.ends_with(']') {
+        if line.starts_with('[') {
+            if !line.ends_with(']') {
+                return Err(ConfigError::ParseError(format!(
+                    "line {}: malformed section header (missing closing bracket): {}",
+                    line_num, line
+                )));
+            }
             current_section = &line[1..line.len() - 1];
             continue;
         }
 
+        // Validate key-value pairs have '=' separator
+        if !line.contains('=') {
+            return Err(ConfigError::ParseError(format!(
+                "line {}: expected key = value, got: {}",
+                line_num, line
+            )));
+        }
+
         // Key-value pairs
         if let Some((key, value)) = parse_key_value(line) {
+            if key.is_empty() {
+                return Err(ConfigError::ParseError(format!(
+                    "line {}: empty key in: {}",
+                    line_num, line
+                )));
+            }
+            if value.is_empty() {
+                return Err(ConfigError::ParseError(format!(
+                    "line {}: empty value in: {}",
+                    line_num, line
+                )));
+            }
+
             match current_section {
                 "lints" => {
                     if key == "default" {
                         config.default = Some(parse_level(&value)?);
                     }
+                    // Note: unknown keys in [lints] section are silently ignored
                 }
                 "lints.groups" => {
                     let group = LintGroup::from_str(&key)
@@ -140,8 +169,14 @@ pub fn parse_config(content: &str) -> Result<ParsedConfig, ConfigError> {
                     let level = parse_level(&value)?;
                     config.rules.insert(key, level);
                 }
+                "" => {
+                    return Err(ConfigError::ParseError(format!(
+                        "line {}: key-value pair outside of section: {}",
+                        line_num, line
+                    )));
+                }
                 _ => {
-                    // Ignore unknown sections
+                    // Unknown sections are ignored for forward compatibility
                 }
             }
         }
@@ -231,5 +266,74 @@ nonexistent = "allow"
 
         let result = parse_config(content);
         assert!(matches!(result, Err(ConfigError::UnknownGroup(_))));
+    }
+
+    #[test]
+    fn test_malformed_section_header() {
+        let content = r#"
+[lints
+default = "warn"
+"#;
+
+        let result = parse_config(content);
+        assert!(matches!(result, Err(ConfigError::ParseError(_))));
+        if let Err(ConfigError::ParseError(msg)) = result {
+            assert!(msg.contains("missing closing bracket"), "error: {}", msg);
+        }
+    }
+
+    #[test]
+    fn test_missing_equals() {
+        let content = r#"
+[lints]
+default "warn"
+"#;
+
+        let result = parse_config(content);
+        assert!(matches!(result, Err(ConfigError::ParseError(_))));
+        if let Err(ConfigError::ParseError(msg)) = result {
+            assert!(msg.contains("expected key = value"), "error: {}", msg);
+        }
+    }
+
+    #[test]
+    fn test_empty_key() {
+        let content = r#"
+[lints]
+= "warn"
+"#;
+
+        let result = parse_config(content);
+        assert!(matches!(result, Err(ConfigError::ParseError(_))));
+        if let Err(ConfigError::ParseError(msg)) = result {
+            assert!(msg.contains("empty key"), "error: {}", msg);
+        }
+    }
+
+    #[test]
+    fn test_empty_value() {
+        let content = r#"
+[lints]
+default =
+"#;
+
+        let result = parse_config(content);
+        assert!(matches!(result, Err(ConfigError::ParseError(_))));
+        if let Err(ConfigError::ParseError(msg)) = result {
+            assert!(msg.contains("empty value"), "error: {}", msg);
+        }
+    }
+
+    #[test]
+    fn test_key_outside_section() {
+        let content = r#"
+default = "warn"
+"#;
+
+        let result = parse_config(content);
+        assert!(matches!(result, Err(ConfigError::ParseError(_))));
+        if let Err(ConfigError::ParseError(msg)) = result {
+            assert!(msg.contains("outside of section"), "error: {}", msg);
+        }
     }
 }
