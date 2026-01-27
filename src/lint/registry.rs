@@ -328,6 +328,11 @@ To suppress this lint, add `#[allow(bash::requires_bash_5)]` to the function."#,
         self.lints.is_empty()
     }
 
+    /// Returns all lint IDs as strings.
+    pub fn all_lint_ids(&self) -> Vec<&'static str> {
+        self.lints.keys().copied().collect()
+    }
+
     /// Returns the default level for a lint.
     pub fn default_level(&self, id: &str) -> Level {
         self.lints
@@ -517,6 +522,77 @@ mod tests {
             let lint = registry.get(lint_id).expect(&format!("Lint {} should exist", lint_id));
             assert!(!lint.summary.is_empty(), "Lint {} should have a summary", lint_id);
             assert!(!lint.explanation.is_empty(), "Lint {} should have an explanation", lint_id);
+        }
+    }
+
+    #[test]
+    fn test_lint_id_format() {
+        let registry = LintRegistry::new();
+
+        // Verify all lint IDs follow the category::name format
+        for lint_id in registry.all_lint_ids() {
+            assert!(
+                lint_id.contains("::"),
+                "Lint ID '{}' should contain '::'",
+                lint_id
+            );
+            let parts: Vec<&str> = lint_id.split("::").collect();
+            assert_eq!(
+                parts.len(),
+                2,
+                "Lint ID '{}' should have exactly one '::'",
+                lint_id
+            );
+            assert!(
+                !parts[0].is_empty(),
+                "Lint ID '{}' should have a non-empty category",
+                lint_id
+            );
+            assert!(
+                !parts[1].is_empty(),
+                "Lint ID '{}' should have a non-empty name",
+                lint_id
+            );
+        }
+    }
+
+    #[test]
+    fn test_lint_passes_registered_in_registry() {
+        use super::super::passes::late_passes;
+
+        let registry = LintRegistry::new();
+
+        // Verify all lint IDs from passes are registered in the registry
+        for pass in late_passes() {
+            for lint_id in pass.lint_ids() {
+                assert!(
+                    registry.get(lint_id.as_str()).is_some(),
+                    "Lint ID '{}' from pass '{}' should be registered in the registry",
+                    lint_id.as_str(),
+                    pass.name()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_all_lint_groups_have_lints() {
+        let registry = LintRegistry::new();
+
+        // Verify all lint groups have at least one lint
+        for group in [
+            LintGroup::Style,
+            LintGroup::Correctness,
+            LintGroup::Complexity,
+            LintGroup::Perf,
+            LintGroup::Bash,
+        ] {
+            let lints = registry.lints_in_group(group);
+            assert!(
+                !lints.is_empty(),
+                "Lint group {:?} should have at least one lint",
+                group
+            );
         }
     }
 }
