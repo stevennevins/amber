@@ -7,6 +7,29 @@ pub enum CCFlags {
     UndefinedFlag
 }
 
+/// A lint directive parsed from source attributes.
+/// Represents #[allow(...)], #[warn(...)], #[deny(...)], #[forbid(...)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LintDirective {
+    pub level: DirectiveLevel,
+    pub lint_id: String,
+}
+
+/// The level specified in a lint directive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DirectiveLevel {
+    Allow,
+    Warn,
+    Deny,
+    Forbid,
+}
+
+impl LintDirective {
+    pub fn new(level: DirectiveLevel, lint_id: String) -> Self {
+        Self { level, lint_id }
+    }
+}
+
 /// Parses an attribute flag and returns the corresponding CCFlags.
 ///
 /// Supports both legacy format and new canonical format:
@@ -89,6 +112,35 @@ fn parse_canonical_directive(attr: &str) -> Option<Vec<&str>> {
     }
 }
 
+/// Parses all lint directives from an attribute string.
+/// Returns a list of LintDirectives for allow/warn/deny/forbid.
+pub fn parse_lint_directives(attr: &str) -> Vec<LintDirective> {
+    let mut directives = Vec::new();
+
+    // Check for allow/warn/deny/forbid prefix
+    let (level, rest) = if attr.starts_with("allow(") && attr.ends_with(')') {
+        (DirectiveLevel::Allow, &attr[6..attr.len()-1])
+    } else if attr.starts_with("warn(") && attr.ends_with(')') {
+        (DirectiveLevel::Warn, &attr[5..attr.len()-1])
+    } else if attr.starts_with("deny(") && attr.ends_with(')') {
+        (DirectiveLevel::Deny, &attr[5..attr.len()-1])
+    } else if attr.starts_with("forbid(") && attr.ends_with(')') {
+        (DirectiveLevel::Forbid, &attr[7..attr.len()-1])
+    } else {
+        return directives;
+    };
+
+    // Split by comma for multiple targets
+    for lint_id in rest.split(',') {
+        let lint_id = lint_id.trim();
+        if !lint_id.is_empty() {
+            directives.push(LintDirective::new(level, lint_id.to_string()));
+        }
+    }
+
+    directives
+}
+
 /// Maps a lint ID to the corresponding CCFlag (for allow directives).
 fn lint_id_to_ccflag(lint_id: &str) -> CCFlags {
     match lint_id {
@@ -153,6 +205,55 @@ mod tests {
     fn test_unknown_lint() {
         assert_eq!(get_ccflag_by_name("allow(unknown::lint)"), CCFlags::UndefinedFlag);
         assert_eq!(get_ccflag_by_name("unknown_flag"), CCFlags::UndefinedFlag);
+    }
+
+    #[test]
+    fn test_parse_lint_directives_allow() {
+        let directives = parse_lint_directives("allow(style::nested_if_else)");
+        assert_eq!(directives.len(), 1);
+        assert_eq!(directives[0].level, DirectiveLevel::Allow);
+        assert_eq!(directives[0].lint_id, "style::nested_if_else");
+    }
+
+    #[test]
+    fn test_parse_lint_directives_warn() {
+        let directives = parse_lint_directives("warn(style::camel_case)");
+        assert_eq!(directives.len(), 1);
+        assert_eq!(directives[0].level, DirectiveLevel::Warn);
+        assert_eq!(directives[0].lint_id, "style::camel_case");
+    }
+
+    #[test]
+    fn test_parse_lint_directives_deny() {
+        let directives = parse_lint_directives("deny(correctness::dead_code)");
+        assert_eq!(directives.len(), 1);
+        assert_eq!(directives[0].level, DirectiveLevel::Deny);
+        assert_eq!(directives[0].lint_id, "correctness::dead_code");
+    }
+
+    #[test]
+    fn test_parse_lint_directives_forbid() {
+        let directives = parse_lint_directives("forbid(security::unsafe_command)");
+        assert_eq!(directives.len(), 1);
+        assert_eq!(directives[0].level, DirectiveLevel::Forbid);
+        assert_eq!(directives[0].lint_id, "security::unsafe_command");
+    }
+
+    #[test]
+    fn test_parse_lint_directives_multiple() {
+        let directives = parse_lint_directives("warn(style::camel_case, style::nested_if_else)");
+        assert_eq!(directives.len(), 2);
+        assert_eq!(directives[0].level, DirectiveLevel::Warn);
+        assert_eq!(directives[0].lint_id, "style::camel_case");
+        assert_eq!(directives[1].level, DirectiveLevel::Warn);
+        assert_eq!(directives[1].lint_id, "style::nested_if_else");
+    }
+
+    #[test]
+    fn test_parse_lint_directives_invalid() {
+        // Invalid format should return empty vec
+        let directives = parse_lint_directives("invalid_format");
+        assert!(directives.is_empty());
     }
 }
 

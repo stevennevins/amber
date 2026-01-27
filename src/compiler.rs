@@ -344,9 +344,10 @@ impl AmberCompiler {
     }
 
     /// Runs lints on the type-checked block and adds diagnostics to metadata messages.
-    pub fn run_lints(&self, block: &Block, meta: &mut ParserMetadata) -> bool {
+    /// Returns (has_errors, lint_diagnostics) where lint_diagnostics can be used for --fix.
+    pub fn run_lints(&self, block: &Block, meta: &mut ParserMetadata) -> (bool, Vec<lint::diag::LintDiagnostic>) {
         if !self.options.run_lints {
-            return false;
+            return (false, Vec::new());
         }
 
         let time = Instant::now();
@@ -374,7 +375,7 @@ impl AmberCompiler {
             );
         }
 
-        result.has_errors
+        (result.has_errors, result.diagnostics)
     }
 
     pub fn compile(&self) -> Result<(Vec<Message>, String), Message> {
@@ -382,10 +383,22 @@ impl AmberCompiler {
         let (block, meta) = self.parse(tokens)?;
         let (block, mut meta) = self.typecheck(block, meta)?;
         // Run lints after typecheck
-        self.run_lints(&block, &mut meta);
+        let _ = self.run_lints(&block, &mut meta);
         let messages = meta.messages.clone();
         let code = self.translate(block, meta)?;
         Ok((messages, code))
+    }
+
+    /// Compiles and returns lint diagnostics for --fix support.
+    pub fn compile_with_diagnostics(&self) -> Result<(Vec<Message>, String, Vec<lint::diag::LintDiagnostic>), Message> {
+        let tokens = self.tokenize()?;
+        let (block, meta) = self.parse(tokens)?;
+        let (block, mut meta) = self.typecheck(block, meta)?;
+        // Run lints after typecheck
+        let (_, lint_diagnostics) = self.run_lints(&block, &mut meta);
+        let messages = meta.messages.clone();
+        let code = self.translate(block, meta)?;
+        Ok((messages, code, lint_diagnostics))
     }
 
     pub fn execute(mut code: String, args: Vec<String>) -> Result<ExitStatus, std::io::Error> {

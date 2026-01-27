@@ -12,7 +12,7 @@ use crate::modules::typecheck::TypeCheckModule;
 use crate::modules::types::parse_type;
 use crate::modules::types::{Type, Typed};
 use crate::modules::variable::variable_name_extensions;
-use crate::utils::cc_flags::{CCFlags, get_all_ccflags_by_name};
+use crate::utils::cc_flags::{CCFlags, LintDirective, get_all_ccflags_by_name, parse_lint_directives};
 use crate::utils::context::Context;
 use crate::utils::function_cache::FunctionInstance;
 use crate::utils::function_interface::FunctionInterface;
@@ -39,6 +39,8 @@ pub struct FunctionDeclaration {
     pub id: usize,
     pub is_public: bool,
     pub flags: HashSet<CCFlags>,
+    /// Lint directives from #[warn(...)], #[deny(...)], #[forbid(...)]
+    pub lint_directives: Vec<LintDirective>,
     pub comment: Option<CommentDoc>,
     /// Function signature prepared for docs generation
     pub doc_signature: Option<String>,
@@ -140,6 +142,7 @@ impl SyntaxModule<ParserMetadata> for FunctionDeclaration {
             args: vec![],
             returns: Type::Generic,
             flags: HashSet::new(),
+            lint_directives: Vec::new(),
             id: 0,
             is_public: false,
             comment: None,
@@ -158,11 +161,16 @@ impl SyntaxModule<ParserMetadata> for FunctionDeclaration {
             syntax(meta, &mut comment)?;
             self.comment = Some(comment);
         }
-        // Get all the user-defined compiler flags
+        // Get all the user-defined compiler flags and lint directives
         while let Ok(flag) = token_by(meta, |val| val.starts_with("#[")) {
-            // Push to the flags vector - supports multiple targets like #[allow(lint1, lint2)]
-            for ccflag in get_all_ccflags_by_name(&flag[2..flag.len() - 1]) {
+            let attr_content = &flag[2..flag.len() - 1];
+            // Parse CCFlags for backward compatibility (allow directives)
+            for ccflag in get_all_ccflags_by_name(attr_content) {
                 self.flags.insert(ccflag);
+            }
+            // Parse lint directives for the lint framework (all levels)
+            for directive in parse_lint_directives(attr_content) {
+                self.lint_directives.push(directive);
             }
         }
         let doc_index = meta.get_index();

@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use crate::modules::block::Block;
 use crate::modules::statement::stmt::{Statement, StmtType};
 use crate::modules::expression::expr::Expr;
-use crate::utils::cc_flags::CCFlags;
+use crate::utils::cc_flags::{CCFlags, DirectiveLevel, LintDirective};
 use super::context::LintContext;
 use super::pass::LateLintPass;
 use super::levels::Level;
@@ -35,8 +35,13 @@ fn walk_stmt_late<P: LateLintPass + ?Sized>(pass: &mut P, ctx: &mut LintContext,
         match value {
             StmtType::Expr(expr) => walk_expr_late(pass, ctx, expr),
             StmtType::FunctionDeclaration(func) => {
-                // Apply function-level lint suppression from CC flags
-                let overrides = cc_flags_to_lint_overrides(&func.flags);
+                // Apply function-level lint suppression from CC flags (legacy)
+                let mut overrides = cc_flags_to_lint_overrides(&func.flags);
+                // Apply lint directives (canonical format including warn/deny/forbid)
+                for directive in &func.lint_directives {
+                    let level = directive_level_to_lint_level(directive.level);
+                    overrides.insert(directive.lint_id.clone(), level);
+                }
                 ctx.push_scope(overrides);
 
                 pass.check_fn(ctx, func);
@@ -100,5 +105,25 @@ pub fn cc_flags_to_lint_overrides(flags: &HashSet<CCFlags>) -> HashMap<String, L
         }
     }
 
+    overrides
+}
+
+/// Converts a DirectiveLevel to a lint Level.
+pub fn directive_level_to_lint_level(level: DirectiveLevel) -> Level {
+    match level {
+        DirectiveLevel::Allow => Level::Allow,
+        DirectiveLevel::Warn => Level::Warn,
+        DirectiveLevel::Deny => Level::Deny,
+        DirectiveLevel::Forbid => Level::Forbid,
+    }
+}
+
+/// Converts LintDirectives to level overrides.
+pub fn lint_directives_to_overrides(directives: &[LintDirective]) -> HashMap<String, Level> {
+    let mut overrides = HashMap::new();
+    for directive in directives {
+        let level = directive_level_to_lint_level(directive.level);
+        overrides.insert(directive.lint_id.clone(), level);
+    }
     overrides
 }

@@ -30,6 +30,9 @@ use std::{fs, io};
 use lint::config::find_and_load_config;
 use lint::context::LintConfig;
 use lint::levels::{Level, LevelSource};
+use lint::fix::apply_fixes;
+use lint::output::format_diagnostics_json;
+use std::collections::HashMap;
 
 fn get_version() -> &'static str {
     built_info::GIT_VERSION.unwrap_or(built_info::PKG_VERSION)
@@ -314,7 +317,9 @@ fn compile_input_with_format(input: PathBuf, options: CompilerOptions, format: O
         }
     };
     let compiler = AmberCompiler::new(amber_code, Some(input_str.clone()), options);
-    let (messages, bash_code) = match compiler.compile() {
+
+    // Use compile_with_diagnostics to get lint diagnostics for proper JSON output
+    let (messages, bash_code, lint_diagnostics) = match compiler.compile_with_diagnostics() {
         Ok(result) => result,
         Err(err) => {
             match format {
@@ -335,25 +340,31 @@ fn compile_input_with_format(input: PathBuf, options: CompilerOptions, format: O
             messages.iter().for_each(|m| m.show());
         }
         OutputFormat::Json => {
-            // Convert messages to JSON format
-            let json_msgs: Vec<String> = messages.iter().map(|m| {
-                let level = if m.message.as_ref().map(|s| s.contains("Error")).unwrap_or(false) {
-                    "error"
-                } else {
-                    "warn"
-                };
-                let msg = m.message.as_deref().unwrap_or("").replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n");
-                let file = input_str.replace('\\', "\\\\").replace('"', "\\\"");
-                format!(r#"{{"level": "{}", "message": "{}", "file": "{}"}}"#, level, msg, file)
-            }).collect();
-            if !json_msgs.is_empty() {
-                println!("[{}]", json_msgs.join(",\n  "));
+            // If we have lint diagnostics, output them using proper format
+            if !lint_diagnostics.is_empty() {
+                println!("{}", format_diagnostics_json(&lint_diagnostics));
             } else {
-                println!("[]");
+                // Fall back to message-based JSON output if no lint diagnostics
+                let json_msgs: Vec<String> = messages.iter().map(|m| {
+                    let level = if m.message.as_ref().map(|s| s.contains("Error")).unwrap_or(false) {
+                        "error"
+                    } else {
+                        "warn"
+                    };
+                    let msg = m.message.as_deref().unwrap_or("").replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n");
+                    let file = input_str.replace('\\', "\\\\").replace('"', "\\\"");
+                    format!(r#"{{"level": "{}", "message": "{}", "file": "{}"}}"#, level, msg, file)
+                }).collect();
+                if !json_msgs.is_empty() {
+                    println!("[{}]", json_msgs.join(",\n  "));
+                } else {
+                    println!("[]");
+                }
             }
         }
     }
-    (bash_code, !messages.is_empty())
+    let has_issues = !messages.is_empty() || !lint_diagnostics.is_empty();
+    (bash_code, has_issues)
 }
 
 fn execute_output(code: String, args: Vec<String>, messages: bool) -> Result<i32, Box<dyn Error>> {
@@ -535,6 +546,11 @@ fn handle_lint(command: LintCommand) -> i32 {
         lint_config.fix_mode = true;
     }
 
+    // Handle fix mode specially
+    if command.fix {
+        return handle_lint_fix(input, lint_config, format);
+    }
+
     // Compile and lint
     let options = CompilerOptions::from_args(&[], false, false, None)
         .with_lints(lint_config);
@@ -542,6 +558,83 @@ fn handle_lint(command: LintCommand) -> i32 {
 
     // Return non-zero if there were any warnings/errors
     if has_messages { 1 } else { 0 }
+}
+
+/// Handles lint with --fix mode: compiles, collects diagnostics, and applies fixes.
+fn handle_lint_fix(input: PathBuf, lint_config: LintConfig, format: OutputFormat) -> i32 {
+    let input_str = input.to_string_lossy().to_string();
+
+    // Read the source file
+    let amber_code = match fs::read_to_string(&input_str) {
+        Ok(code) => code,
+        Err(err) => {
+            Message::new_err_msg(format!("Failed to read {}: {}", input_str, err)).show();
+            return 1;
+        }
+    };
+
+    // Compile with lint diagnostics
+    let options = CompilerOptions::from_args(&[], false, false, None)
+        .with_lints(lint_config);
+    let compiler = AmberCompiler::new(amber_code.clone(), Some(input_str.clone()), options);
+
+    let (messages, _, lint_diagnostics) = match compiler.compile_with_diagnostics() {
+        Ok(result) => result,
+        Err(err) => {
+            err.show();
+            return 1;
+        }
+    };
+
+    // Apply fixes from lint diagnostics
+    let mut source_map: HashMap<String, String> = HashMap::new();
+    source_map.insert(input_str.clone(), amber_code);
+
+    let fix_result = apply_fixes(&lint_diagnostics, &source_map);
+
+    // Report fix results
+    if fix_result.applied > 0 {
+        println!("Applied {} fix(es) to {}", fix_result.applied, input_str);
+    }
+    if fix_result.skipped > 0 {
+        println!("Skipped {} conflicting fix(es)", fix_result.skipped);
+    }
+    for error in &fix_result.errors {
+        Message::new_err_msg(error.clone()).show();
+    }
+
+    // Show remaining messages and lint diagnostics
+    match format {
+        OutputFormat::Text => {
+            messages.iter().for_each(|m| m.show());
+        }
+        OutputFormat::Json => {
+            // Output lint diagnostics using proper JSON format
+            if !lint_diagnostics.is_empty() {
+                println!("{}", format_diagnostics_json(&lint_diagnostics));
+            } else {
+                // Fall back to message-based JSON output if no lint diagnostics
+                let json_msgs: Vec<String> = messages.iter().map(|m| {
+                    let level = if m.message.as_ref().map(|s| s.contains("Error")).unwrap_or(false) {
+                        "error"
+                    } else {
+                        "warn"
+                    };
+                    let msg = m.message.as_deref().unwrap_or("").replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n");
+                    let file = input_str.replace('\\', "\\\\").replace('"', "\\\"");
+                    format!(r#"{{"level": "{}", "message": "{}", "file": "{}"}}"#, level, msg, file)
+                }).collect();
+                if !json_msgs.is_empty() {
+                    println!("[{}]", json_msgs.join(",\n  "));
+                } else {
+                    println!("[]");
+                }
+            }
+        }
+    }
+
+    // Return non-zero if there were errors or unfixed warnings
+    if !fix_result.errors.is_empty() || !messages.is_empty() || !lint_diagnostics.is_empty() { 1 } else { 0 }
 }
 
 #[cfg(windows)]
