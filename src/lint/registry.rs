@@ -462,4 +462,68 @@ mod tests {
         // Unknown lints default to Warn
         assert_eq!(registry.default_level("unknown::lint"), Level::Warn);
     }
+
+    #[test]
+    fn test_opt_in_lints_default_to_allow() {
+        // These lints are opt-in (default to Allow) and need explicit enabling
+        let registry = LintRegistry::new();
+
+        // style::generic_return - off by default
+        assert_eq!(
+            registry.default_level("style::generic_return"),
+            Level::Allow,
+            "style::generic_return should be Allow by default (opt-in)"
+        );
+
+        // correctness::unreachable_code - off by default
+        assert_eq!(
+            registry.default_level("correctness::unreachable_code"),
+            Level::Allow,
+            "correctness::unreachable_code should be Allow by default (opt-in)"
+        );
+
+        // complexity::deep_nesting - off by default
+        assert_eq!(
+            registry.default_level("complexity::deep_nesting"),
+            Level::Allow,
+            "complexity::deep_nesting should be Allow by default (opt-in)"
+        );
+    }
+
+    #[test]
+    fn test_warn_by_default_lints() {
+        // These lints warn by default and are always active
+        let registry = LintRegistry::new();
+
+        assert_eq!(registry.default_level("style::nested_if_else"), Level::Warn);
+        assert_eq!(registry.default_level("style::camel_case"), Level::Warn);
+        assert_eq!(registry.default_level("correctness::absurd_cast"), Level::Warn);
+        assert_eq!(registry.default_level("correctness::dead_code"), Level::Warn);
+        assert_eq!(registry.default_level("correctness::always_true_condition"), Level::Warn);
+        assert_eq!(registry.default_level("perf::needless_subshell"), Level::Warn);
+        assert_eq!(registry.default_level("bash::requires_bash_5"), Level::Warn);
+    }
+
+    #[test]
+    fn test_lint_descriptions() {
+        let registry = LintRegistry::new();
+
+        // Verify all lints have non-empty descriptions
+        for lint_id in [
+            "style::nested_if_else",
+            "style::camel_case",
+            "style::generic_return",
+            "correctness::absurd_cast",
+            "correctness::dead_code",
+            "correctness::unreachable_code",
+            "correctness::always_true_condition",
+            "complexity::deep_nesting",
+            "perf::needless_subshell",
+            "bash::requires_bash_5",
+        ] {
+            let lint = registry.get(lint_id).expect(&format!("Lint {} should exist", lint_id));
+            assert!(!lint.summary.is_empty(), "Lint {} should have a summary", lint_id);
+            assert!(!lint.explanation.is_empty(), "Lint {} should have an explanation", lint_id);
+        }
+    }
 }

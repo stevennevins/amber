@@ -169,3 +169,118 @@ pub fn lint_directives_to_overrides(directives: &[LintDirective]) -> HashMap<Str
     }
     overrides
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_cc_flags_to_lint_overrides_empty() {
+        let flags = HashSet::new();
+        let overrides = cc_flags_to_lint_overrides(&flags);
+        assert!(overrides.is_empty());
+    }
+
+    #[test]
+    fn test_cc_flags_to_lint_overrides_single() {
+        let mut flags = HashSet::new();
+        flags.insert(CCFlags::AllowNestedIfElse);
+        let overrides = cc_flags_to_lint_overrides(&flags);
+        assert_eq!(overrides.len(), 1);
+        assert_eq!(overrides.get("style::nested_if_else"), Some(&Level::Allow));
+    }
+
+    #[test]
+    fn test_cc_flags_to_lint_overrides_multiple() {
+        let mut flags = HashSet::new();
+        flags.insert(CCFlags::AllowNestedIfElse);
+        flags.insert(CCFlags::AllowCamelCase);
+        flags.insert(CCFlags::AllowDeadCode);
+        let overrides = cc_flags_to_lint_overrides(&flags);
+        assert_eq!(overrides.len(), 3);
+        assert_eq!(overrides.get("style::nested_if_else"), Some(&Level::Allow));
+        assert_eq!(overrides.get("style::camel_case"), Some(&Level::Allow));
+        assert_eq!(overrides.get("correctness::dead_code"), Some(&Level::Allow));
+    }
+
+    #[test]
+    fn test_cc_flags_to_lint_overrides_new_lints() {
+        let mut flags = HashSet::new();
+        flags.insert(CCFlags::AllowGenericReturn);
+        flags.insert(CCFlags::AllowUnreachableCode);
+        flags.insert(CCFlags::AllowDeepNesting);
+        flags.insert(CCFlags::AllowNeedlessSubshell);
+        flags.insert(CCFlags::AllowRequiresBash5);
+        let overrides = cc_flags_to_lint_overrides(&flags);
+        assert_eq!(overrides.len(), 5);
+        assert_eq!(overrides.get("style::generic_return"), Some(&Level::Allow));
+        assert_eq!(overrides.get("correctness::unreachable_code"), Some(&Level::Allow));
+        assert_eq!(overrides.get("complexity::deep_nesting"), Some(&Level::Allow));
+        assert_eq!(overrides.get("perf::needless_subshell"), Some(&Level::Allow));
+        assert_eq!(overrides.get("bash::requires_bash_5"), Some(&Level::Allow));
+    }
+
+    #[test]
+    fn test_cc_flags_undefined_flag_ignored() {
+        let mut flags = HashSet::new();
+        flags.insert(CCFlags::UndefinedFlag);
+        let overrides = cc_flags_to_lint_overrides(&flags);
+        assert!(overrides.is_empty());
+    }
+
+    #[test]
+    fn test_directive_level_to_lint_level() {
+        assert_eq!(directive_level_to_lint_level(DirectiveLevel::Allow), Level::Allow);
+        assert_eq!(directive_level_to_lint_level(DirectiveLevel::Warn), Level::Warn);
+        assert_eq!(directive_level_to_lint_level(DirectiveLevel::Deny), Level::Deny);
+        assert_eq!(directive_level_to_lint_level(DirectiveLevel::Forbid), Level::Forbid);
+    }
+
+    #[test]
+    fn test_lint_directives_to_overrides() {
+        let directives = vec![
+            LintDirective::new(DirectiveLevel::Allow, "style::camel_case".to_string()),
+            LintDirective::new(DirectiveLevel::Warn, "correctness::dead_code".to_string()),
+            LintDirective::new(DirectiveLevel::Deny, "style::nested_if_else".to_string()),
+        ];
+        let overrides = lint_directives_to_overrides(&directives);
+        assert_eq!(overrides.len(), 3);
+        assert_eq!(overrides.get("style::camel_case"), Some(&Level::Allow));
+        assert_eq!(overrides.get("correctness::dead_code"), Some(&Level::Warn));
+        assert_eq!(overrides.get("style::nested_if_else"), Some(&Level::Deny));
+    }
+
+    #[test]
+    fn test_lint_directives_to_overrides_empty() {
+        let directives: Vec<LintDirective> = vec![];
+        let overrides = lint_directives_to_overrides(&directives);
+        assert!(overrides.is_empty());
+    }
+
+    #[test]
+    fn test_all_ccflags_have_overrides() {
+        // Test that all CCFlags except UndefinedFlag produce overrides
+        let all_flags = vec![
+            CCFlags::AllowNestedIfElse,
+            CCFlags::AllowAbsurdCast,
+            CCFlags::AllowCamelCase,
+            CCFlags::AllowDeadCode,
+            CCFlags::AllowGenericReturn,
+            CCFlags::AllowUnreachableCode,
+            CCFlags::AllowDeepNesting,
+            CCFlags::AllowNeedlessSubshell,
+            CCFlags::AllowRequiresBash5,
+        ];
+
+        for flag in all_flags {
+            let mut flags = HashSet::new();
+            flags.insert(flag);
+            let overrides = cc_flags_to_lint_overrides(&flags);
+            assert_eq!(overrides.len(), 1, "CCFlag {:?} should produce exactly one override", flag);
+            // All overrides should be Allow level
+            for (_, level) in overrides.iter() {
+                assert_eq!(*level, Level::Allow, "CCFlag overrides should all be Allow");
+            }
+        }
+    }
+}

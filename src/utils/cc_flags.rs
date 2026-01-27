@@ -368,5 +368,66 @@ mod tests {
         assert!(check_malformed_directive("deny(style)").is_none());
         assert!(check_malformed_directive("forbid(correctness)").is_none());
     }
+
+    // Tests for new lints added in the linter framework
+    #[test]
+    fn test_new_lints_canonical_format() {
+        // style::generic_return
+        assert_eq!(get_ccflag_by_name("allow(style::generic_return)"), CCFlags::AllowGenericReturn);
+        // correctness::unreachable_code
+        assert_eq!(get_ccflag_by_name("allow(correctness::unreachable_code)"), CCFlags::AllowUnreachableCode);
+        // complexity::deep_nesting
+        assert_eq!(get_ccflag_by_name("allow(complexity::deep_nesting)"), CCFlags::AllowDeepNesting);
+        // perf::needless_subshell
+        assert_eq!(get_ccflag_by_name("allow(perf::needless_subshell)"), CCFlags::AllowNeedlessSubshell);
+        // bash::requires_bash_5
+        assert_eq!(get_ccflag_by_name("allow(bash::requires_bash_5)"), CCFlags::AllowRequiresBash5);
+    }
+
+    #[test]
+    fn test_new_lints_legacy_format() {
+        assert_eq!(get_ccflag_by_name("allow_generic_return"), CCFlags::AllowGenericReturn);
+        assert_eq!(get_ccflag_by_name("allow_unreachable_code"), CCFlags::AllowUnreachableCode);
+        assert_eq!(get_ccflag_by_name("allow_deep_nesting"), CCFlags::AllowDeepNesting);
+        assert_eq!(get_ccflag_by_name("allow_needless_subshell"), CCFlags::AllowNeedlessSubshell);
+        assert_eq!(get_ccflag_by_name("allow_requires_bash_5"), CCFlags::AllowRequiresBash5);
+    }
+
+    #[test]
+    fn test_new_lints_get_ccflag_name() {
+        assert_eq!(get_ccflag_name(CCFlags::AllowGenericReturn), "allow_generic_return");
+        assert_eq!(get_ccflag_name(CCFlags::AllowUnreachableCode), "allow_unreachable_code");
+        assert_eq!(get_ccflag_name(CCFlags::AllowDeepNesting), "allow_deep_nesting");
+        assert_eq!(get_ccflag_name(CCFlags::AllowNeedlessSubshell), "allow_needless_subshell");
+        assert_eq!(get_ccflag_name(CCFlags::AllowRequiresBash5), "allow_requires_bash_5");
+    }
+
+    #[test]
+    fn test_new_lints_get_all_ccflags() {
+        // Test that multiple new lints can be retrieved together
+        let flags = get_all_ccflags_by_name("allow(style::generic_return, correctness::unreachable_code)");
+        assert_eq!(flags.len(), 2);
+        assert!(flags.contains(&CCFlags::AllowGenericReturn));
+        assert!(flags.contains(&CCFlags::AllowUnreachableCode));
+    }
+
+    #[test]
+    fn test_new_lints_directives() {
+        // Test parsing directives for new lints
+        let directives = parse_lint_directives("warn(style::generic_return)");
+        assert_eq!(directives.len(), 1);
+        assert_eq!(directives[0].level, DirectiveLevel::Warn);
+        assert_eq!(directives[0].lint_id, "style::generic_return");
+
+        let directives = parse_lint_directives("deny(correctness::unreachable_code)");
+        assert_eq!(directives.len(), 1);
+        assert_eq!(directives[0].level, DirectiveLevel::Deny);
+        assert_eq!(directives[0].lint_id, "correctness::unreachable_code");
+
+        let directives = parse_lint_directives("forbid(complexity::deep_nesting)");
+        assert_eq!(directives.len(), 1);
+        assert_eq!(directives[0].level, DirectiveLevel::Forbid);
+        assert_eq!(directives[0].lint_id, "complexity::deep_nesting");
+    }
 }
 
