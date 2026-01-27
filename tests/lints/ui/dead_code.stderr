@@ -1,0 +1,12 @@
+# Expected warnings for dead_code lint test
+
+# Positive cases - these SHOULD trigger warnings
+# test_always_true_with_else: else block is dead
+Condition is always true, 'else' block will never execute
+
+# test_always_false: if block is dead
+Condition is always false, 'if' block will never execute
+
+# The warning should NOT appear for suppressed functions
+! test_suppressed_legacy
+! test_suppressed_canonical

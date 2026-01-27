@@ -1,0 +1,12 @@
+# Expected warnings for absurd_cast lint test
+
+# Positive cases - these SHOULD trigger warnings
+# test_text_to_num: Text to Num cast is not recommended
+Casting a value of type 'Text' to 'Num' is not recommended
+
+# test_text_to_bool: Text to Bool cast is not recommended
+Casting a value of type 'Text' to 'Bool' is not recommended
+
+# The warning should NOT appear for suppressed functions
+! test_suppressed_legacy
+! test_suppressed_canonical

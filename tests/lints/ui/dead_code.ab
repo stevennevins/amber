@@ -1,0 +1,53 @@
+// Test file for correctness::dead_code lint
+// This tests that constant conditions trigger warnings and can be suppressed
+
+// This function should trigger the dead_code warning (else branch is dead)
+fun test_always_true_with_else() {
+    if true {
+        echo("always runs")
+    } else {
+        echo("never runs")
+    }
+}
+
+// This function should trigger the dead_code warning (if branch is dead)
+fun test_always_false() {
+    if false {
+        echo("never runs")
+    }
+}
+
+// This version uses legacy #[allow_dead_code] to suppress the warning
+#[allow_dead_code]
+fun test_suppressed_legacy() {
+    if true {
+        echo("always runs")
+    } else {
+        echo("never runs - but warning suppressed")
+    }
+}
+
+// This version uses new canonical #[allow(correctness::dead_code)] syntax
+#[allow(correctness::dead_code)]
+fun test_suppressed_canonical() {
+    if false {
+        echo("never runs - but warning suppressed")
+    }
+}
+
+// This function should NOT trigger warning (condition is not constant)
+fun test_no_warning(x: Bool) {
+    if x {
+        echo("maybe runs")
+    } else {
+        echo("maybe runs")
+    }
+}
+
+main {
+    test_always_true_with_else()
+    test_always_false()
+    test_suppressed_legacy()
+    test_suppressed_canonical()
+    test_no_warning(true)
+}
