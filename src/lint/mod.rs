@@ -15,6 +15,27 @@
 //! 2. **Late Lints** (after typecheck, before translate): Semantic lints (primary)
 //! 3. **Bash Lints** (after render): Portability and shell analysis
 //!
+//! # Lint Implementation Status
+//!
+//! Lints are implemented in two ways:
+//!
+//! ## Via Lint Passes (Late Lints)
+//! - `style::generic_return` - Fully implemented in GenericReturnPass
+//! - `correctness::unreachable_code` - Fully implemented in UnreachableCodePass
+//! - `correctness::always_true_condition` - Integrated with compiler detection
+//! - `complexity::deep_nesting` - Pass exists but cannot emit (position info limitation)
+//!
+//! ## Via Parser/Compiler Warnings (cc_flags system)
+//! These lints emit warnings during parsing via the legacy warning system:
+//! - `style::nested_if_else` - Emitted by IfCondition::prevent_not_using_if_chain
+//! - `style::camel_case` - Emitted by variable modules
+//! - `correctness::absurd_cast` - Emitted by Cast::check_type
+//! - `correctness::dead_code` - Emitted by IfCondition/IfChain dead code detection
+//!
+//! ## Reserved (Not Yet Implemented)
+//! - `perf::needless_subshell` - Planned for future implementation
+//! - `bash::requires_bash_5` - Planned for future implementation
+//!
 //! # Lint IDs
 //!
 //! Lint IDs follow the format `<category>::<name>`, e.g., `style::nested_if_else`.

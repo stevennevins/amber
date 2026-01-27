@@ -1,0 +1,12 @@
+# Expected warnings for complexity::deep_nesting lint
+# Default level: Allow (so no warnings emitted by default)
+#
+# CURRENT LIMITATION: The DeepNestingPass cannot emit warnings because
+# position info is not accessible from the AST nodes.
+# This test documents that no warnings are currently emitted.
+#
+# When the limitation is fixed, update this file to expect:
+# - test_deep_nesting: "code is nested 6 levels deep (max: 5)"
+# - test_mixed_nesting: "code is nested 6 levels deep (max: 5)"
+
+# Currently no warnings expected (lint is Allow by default and cannot emit anyway)

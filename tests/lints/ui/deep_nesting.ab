@@ -1,0 +1,86 @@
+// Test file for complexity::deep_nesting lint
+// Default level: Allow (must be explicitly enabled with --warn or --deny)
+//
+// CURRENT LIMITATION: The DeepNestingPass cannot emit warnings because
+// position info is not accessible from the AST nodes. The pass detects
+// nesting depth but silently skips emission when no position is available.
+// See src/lint/passes/complexity.rs:125-131 for details.
+//
+// This test documents the expected behavior once the limitation is resolved.
+// Until then, no warnings are emitted even when the lint is explicitly enabled.
+
+// Test 1: Deeply nested code (6 levels, default max is 5)
+// When enabled with --warn complexity::deep_nesting, this should warn
+fun test_deep_nesting(x: Num): Null {
+    if x > 1 {                    // depth 1
+        if x > 2 {                // depth 2
+            if x > 3 {            // depth 3
+                if x > 4 {        // depth 4
+                    if x > 5 {    // depth 5
+                        if x > 6 {// depth 6 - exceeds max of 5
+                            echo("deeply nested")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Test 2: Allowed nesting (5 levels, exactly at max)
+fun test_allowed_nesting(x: Num): Null {
+    if x > 1 {
+        if x > 2 {
+            if x > 3 {
+                if x > 4 {
+                    if x > 5 {    // depth 5 - at max, should NOT warn
+                        echo("at max nesting")
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Test 3: Mixed control flow nesting
+fun test_mixed_nesting(x: Num): Null {
+    if x > 1 {                    // depth 1
+        for _i in 1..5 {          // depth 2 (underscore suppresses unused warning)
+            if x > 2 {            // depth 3
+                loop {            // depth 4
+                    if x > 3 {    // depth 5
+                        if x > 4 {// depth 6 - exceeds max
+                            break
+                        }
+                    }
+                    break
+                }
+            }
+        }
+    }
+}
+
+// Test 4: Function resets nesting (each function starts at 0)
+fun test_nested_functions(): Null {
+    if true {                     // depth 1 in test_nested_functions
+        echo("level 1")
+    }
+}
+
+fun helper_function(x: Num): Null {
+    if x > 1 {                    // depth 1 in helper_function (reset)
+        if x > 2 {                // depth 2
+            if x > 3 {            // depth 3
+                echo("level 3")
+            }
+        }
+    }
+}
+
+main {
+    test_deep_nesting(10)
+    test_allowed_nesting(10)
+    test_mixed_nesting(10)
+    test_nested_functions()
+    helper_function(10)
+}
