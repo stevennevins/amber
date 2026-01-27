@@ -173,11 +173,12 @@ To suppress this lint, add `#[allow(correctness::dead_code)]` to the function."#
         self.register(LintDefinition::new(
             GENERIC_RETURN,
             LintGroup::Style,
-            Level::Warn,
+            Level::Allow,  // Off by default - opt-in lint
             "generic return type could be more specific",
             r#"This lint detects functions that return a generic type when a more
 specific type could be used for better type safety and clarity.
 
+To enable this lint, use `-W style::generic_return` or `--warn style::generic_return`.
 To suppress this lint, add `#[allow(style::generic_return)]` to the function."#,
             false,
         ));
@@ -185,7 +186,7 @@ To suppress this lint, add `#[allow(style::generic_return)]` to the function."#,
         self.register(LintDefinition::new(
             UNREACHABLE_CODE,
             LintGroup::Correctness,
-            Level::Warn,
+            Level::Allow,  // Off by default - opt-in lint
             "code after a return statement will never execute",
             r#"This lint detects statements that appear after an unconditional
 return, break, continue, or fail statement and will never be executed.
@@ -198,6 +199,7 @@ fun example() {
 }
 ```
 
+To enable this lint, use `-W correctness::unreachable_code` or `--warn correctness::unreachable_code`.
 To suppress this lint, add `#[allow(correctness::unreachable_code)]` to the function."#,
             false,
         ));

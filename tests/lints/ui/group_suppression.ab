@@ -3,7 +3,7 @@
 
 // This function has both style violations but suppresses the entire group
 #[allow(style)]
-fun test_group_suppression(x: Num) {
+fun test_group_suppression(x: Num): Null {
     // This would normally trigger style::camel_case warning
     let camelCaseVar = 1
 
@@ -20,7 +20,7 @@ fun test_group_suppression(x: Num) {
 }
 
 // This function has no suppression - should trigger warnings
-fun test_no_suppression(x: Num) {
+fun test_no_suppression(x: Num): Null {
     let camelCaseVar = 2
 
     if x > 5 {

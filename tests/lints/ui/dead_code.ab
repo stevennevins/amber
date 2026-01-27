@@ -2,7 +2,7 @@
 // This tests that constant conditions trigger warnings and can be suppressed
 
 // This function should trigger the dead_code warning (else branch is dead)
-fun test_always_true_with_else() {
+fun test_always_true_with_else(): Null {
     if true {
         echo("always runs")
     } else {
@@ -11,7 +11,7 @@ fun test_always_true_with_else() {
 }
 
 // This function should trigger the dead_code warning (if branch is dead)
-fun test_always_false() {
+fun test_always_false(): Null {
     if false {
         echo("never runs")
     }
@@ -19,7 +19,7 @@ fun test_always_false() {
 
 // This version uses legacy #[allow_dead_code] to suppress the warning
 #[allow_dead_code]
-fun test_suppressed_legacy() {
+fun test_suppressed_legacy(): Null {
     if true {
         echo("always runs")
     } else {
@@ -29,14 +29,14 @@ fun test_suppressed_legacy() {
 
 // This version uses new canonical #[allow(correctness::dead_code)] syntax
 #[allow(correctness::dead_code)]
-fun test_suppressed_canonical() {
+fun test_suppressed_canonical(): Null {
     if false {
         echo("never runs - but warning suppressed")
     }
 }
 
 // This function should NOT trigger warning (condition is not constant)
-fun test_no_warning(x: Bool) {
+fun test_no_warning(x: Bool): Null {
     if x {
         echo("maybe runs")
     } else {

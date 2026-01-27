@@ -9,7 +9,7 @@
 // ============================================
 
 // Basic nested if-else
-fun test_basic_nested(x: Num) {
+fun test_basic_nested(x: Num): Null {
     if x > 5 {
         echo("a")
     } else {
@@ -20,7 +20,7 @@ fun test_basic_nested(x: Num) {
 }
 
 // Nested if-else inside a while loop (tests AST walking into loops)
-fun test_in_while_loop(x: Num) {
+fun test_in_while_loop(x: Num): Null {
     let y = x
     while y > 0 {
         if y > 5 {
@@ -35,7 +35,7 @@ fun test_in_while_loop(x: Num) {
 }
 
 // Nested if-else inside a for loop (tests AST walking into iter loops)
-fun test_in_for_loop(arr: [Num]) {
+fun test_in_for_loop(arr: [Num]): Null {
     for i in arr {
         if i > 5 {
             echo("a")
@@ -52,14 +52,14 @@ fun test_in_for_loop(arr: [Num]) {
 // ============================================
 
 // Simple if without else - should NOT trigger
-fun test_simple_if(x: Num) {
+fun test_simple_if(x: Num): Null {
     if x > 5 {
         echo("yes")
     }
 }
 
 // If-else without nested if - should NOT trigger
-fun test_simple_if_else(x: Num) {
+fun test_simple_if_else(x: Num): Null {
     if x > 5 {
         echo("yes")
     } else {
@@ -68,7 +68,7 @@ fun test_simple_if_else(x: Num) {
 }
 
 // Proper if-chain syntax - should NOT trigger
-fun test_if_chain(x: Num) {
+fun test_if_chain(x: Num): Null {
     if {
         x > 5 {
             echo("a")
@@ -83,7 +83,7 @@ fun test_if_chain(x: Num) {
 }
 
 // Nested if in true branch (not in else) - should NOT trigger
-fun test_nested_in_true_branch(x: Num) {
+fun test_nested_in_true_branch(x: Num): Null {
     if x > 5 {
         if x > 10 {
             echo("big")
@@ -99,7 +99,7 @@ fun test_nested_in_true_branch(x: Num) {
 
 // Suppressed with group-level directive
 #[allow(style)]
-fun test_suppressed_by_group(x: Num) {
+fun test_suppressed_by_group(x: Num): Null {
     if x > 5 {
         echo("a")
     } else {

@@ -2,7 +2,7 @@
 // This tests that nested if-else triggers a warning and can be suppressed
 
 // This function should trigger the nested_if_else warning
-fun test_triggers_warning(x: Num) {
+fun test_triggers_warning(x: Num): Null {
     if x > 5 {
         echo("a")
     } else {
@@ -14,7 +14,7 @@ fun test_triggers_warning(x: Num) {
 
 // This version uses legacy #[allow_nested_if_else] to suppress the warning
 #[allow_nested_if_else]
-fun test_suppressed_legacy(x: Num) {
+fun test_suppressed_legacy(x: Num): Null {
     if x > 5 {
         echo("a")
     } else {
@@ -26,7 +26,7 @@ fun test_suppressed_legacy(x: Num) {
 
 // This version uses new canonical #[allow(style::nested_if_else)] syntax
 #[allow(style::nested_if_else)]
-fun test_suppressed_canonical(x: Num) {
+fun test_suppressed_canonical(x: Num): Null {
     if x > 5 {
         echo("a")
     } else {

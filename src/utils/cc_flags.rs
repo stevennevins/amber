@@ -4,6 +4,11 @@ pub enum CCFlags {
     AllowAbsurdCast,
     AllowCamelCase,
     AllowDeadCode,
+    AllowGenericReturn,
+    AllowUnreachableCode,
+    AllowDeepNesting,
+    AllowNeedlessSubshell,
+    AllowRequiresBash5,
     UndefinedFlag
 }
 
@@ -43,6 +48,11 @@ pub fn get_ccflag_by_name(flag: &str) -> CCFlags {
         "allow_camel_case" => return CCFlags::AllowCamelCase,
         "allow_absurd_cast" => return CCFlags::AllowAbsurdCast,
         "allow_dead_code" => return CCFlags::AllowDeadCode,
+        "allow_generic_return" => return CCFlags::AllowGenericReturn,
+        "allow_unreachable_code" => return CCFlags::AllowUnreachableCode,
+        "allow_deep_nesting" => return CCFlags::AllowDeepNesting,
+        "allow_needless_subshell" => return CCFlags::AllowNeedlessSubshell,
+        "allow_requires_bash_5" => return CCFlags::AllowRequiresBash5,
         _ => {}
     }
 
@@ -68,6 +78,11 @@ pub fn get_all_ccflags_by_name(flag: &str) -> Vec<CCFlags> {
         "allow_camel_case" => return vec![CCFlags::AllowCamelCase],
         "allow_absurd_cast" => return vec![CCFlags::AllowAbsurdCast],
         "allow_dead_code" => return vec![CCFlags::AllowDeadCode],
+        "allow_generic_return" => return vec![CCFlags::AllowGenericReturn],
+        "allow_unreachable_code" => return vec![CCFlags::AllowUnreachableCode],
+        "allow_deep_nesting" => return vec![CCFlags::AllowDeepNesting],
+        "allow_needless_subshell" => return vec![CCFlags::AllowNeedlessSubshell],
+        "allow_requires_bash_5" => return vec![CCFlags::AllowRequiresBash5],
         _ => {}
     }
 
@@ -202,9 +217,17 @@ fn lint_id_to_ccflag(lint_id: &str) -> CCFlags {
         // Style lints
         "style::nested_if_else" => CCFlags::AllowNestedIfElse,
         "style::camel_case" => CCFlags::AllowCamelCase,
+        "style::generic_return" => CCFlags::AllowGenericReturn,
         // Correctness lints
         "correctness::absurd_cast" => CCFlags::AllowAbsurdCast,
         "correctness::dead_code" => CCFlags::AllowDeadCode,
+        "correctness::unreachable_code" => CCFlags::AllowUnreachableCode,
+        // Complexity lints
+        "complexity::deep_nesting" => CCFlags::AllowDeepNesting,
+        // Performance lints
+        "perf::needless_subshell" => CCFlags::AllowNeedlessSubshell,
+        // Bash compatibility lints
+        "bash::requires_bash_5" => CCFlags::AllowRequiresBash5,
         // Group-level allows (apply to all lints in group)
         "style" => CCFlags::AllowNestedIfElse, // For now, just suppress nested_if_else
         _ => CCFlags::UndefinedFlag,
@@ -218,6 +241,11 @@ pub fn get_ccflag_name(flag: CCFlags) -> &'static str {
         CCFlags::AllowAbsurdCast => "allow_absurd_cast",
         CCFlags::AllowCamelCase => "allow_camel_case",
         CCFlags::AllowDeadCode => "allow_dead_code",
+        CCFlags::AllowGenericReturn => "allow_generic_return",
+        CCFlags::AllowUnreachableCode => "allow_unreachable_code",
+        CCFlags::AllowDeepNesting => "allow_deep_nesting",
+        CCFlags::AllowNeedlessSubshell => "allow_needless_subshell",
+        CCFlags::AllowRequiresBash5 => "allow_requires_bash_5",
         CCFlags::UndefinedFlag => "undefined_flag"
     }
 }

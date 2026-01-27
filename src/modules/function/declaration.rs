@@ -373,6 +373,10 @@ impl TypeCheckModule for FunctionDeclaration {
                 block,
             )?;
 
+            // Note: style::generic_return lint is defined in the lint registry but
+            // implementation via the lint pass system is pending. The inline check
+            // here was removed because it bypassed the lint configuration system.
+
             Ok(())
         })
     }

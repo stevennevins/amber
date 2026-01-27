@@ -2,7 +2,7 @@
 
 // This should trigger "unknown lint" warning - typo in lint ID
 #[allow(style::nested_if_elss)]
-fun test_typo_in_lint(x: Num) {
+fun test_typo_in_lint(x: Num): Null {
     if x > 5 {
         echo("a")
     } else {
@@ -14,13 +14,13 @@ fun test_typo_in_lint(x: Num) {
 
 // This should trigger "unknown lint" warning - non-existent lint
 #[warn(nonexistent::lint_id)]
-fun test_nonexistent_lint(x: Num) {
+fun test_nonexistent_lint(x: Num): Null {
     echo("test")
 }
 
 // Valid lint ID should NOT trigger a warning
 #[allow(style::nested_if_else)]
-fun test_valid_lint(x: Num) {
+fun test_valid_lint(x: Num): Null {
     if x > 5 {
         echo("a")
     } else {
@@ -32,7 +32,7 @@ fun test_valid_lint(x: Num) {
 
 // Valid group name should NOT trigger a warning
 #[allow(style)]
-fun test_valid_group(x: Num) {
+fun test_valid_group(x: Num): Null {
     if x > 5 {
         echo("a")
     } else {

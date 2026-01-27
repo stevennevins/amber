@@ -128,6 +128,21 @@ pub fn cc_flags_to_lint_overrides(flags: &HashSet<CCFlags>) -> HashMap<String, L
             CCFlags::AllowDeadCode => {
                 overrides.insert("correctness::dead_code".to_string(), Level::Allow);
             }
+            CCFlags::AllowGenericReturn => {
+                overrides.insert("style::generic_return".to_string(), Level::Allow);
+            }
+            CCFlags::AllowUnreachableCode => {
+                overrides.insert("correctness::unreachable_code".to_string(), Level::Allow);
+            }
+            CCFlags::AllowDeepNesting => {
+                overrides.insert("complexity::deep_nesting".to_string(), Level::Allow);
+            }
+            CCFlags::AllowNeedlessSubshell => {
+                overrides.insert("perf::needless_subshell".to_string(), Level::Allow);
+            }
+            CCFlags::AllowRequiresBash5 => {
+                overrides.insert("bash::requires_bash_5".to_string(), Level::Allow);
+            }
             CCFlags::UndefinedFlag => {}
         }
     }

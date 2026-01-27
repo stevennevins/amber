@@ -93,10 +93,14 @@ impl SyntaxModule<ParserMetadata> for Block {
 
 impl TypeCheckModule for Block {
     fn typecheck(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
+        // Note: complexity::deep_nesting and correctness::unreachable_code lints
+        // are defined in the lint registry but implementation via the lint pass
+        // system is pending. The inline checks here were removed because they
+        // bypassed the lint configuration system.
+
         let no_scope_exists = meta.context.scopes.is_empty();
         meta.with_push_scope(self.parses_syntax || no_scope_exists, |meta| {
-            // Type check all statements in the block
-            for statement in &mut self.statements {
+            for statement in self.statements.iter_mut() {
                 statement.typecheck(meta)?;
             }
             Ok(())

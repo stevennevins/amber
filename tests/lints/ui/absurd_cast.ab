@@ -2,33 +2,33 @@
 // This tests that absurd type casts trigger warnings and can be suppressed
 
 // This function should trigger the absurd_cast warning (Text to Num)
-fun test_text_to_num() {
+fun test_text_to_num(): Null {
     let x = "hello" as Num
     echo("{x}")
 }
 
 // This function should trigger the absurd_cast warning (Text to Bool)
-fun test_text_to_bool() {
+fun test_text_to_bool(): Null {
     let x = "true" as Bool
     echo("{x}")
 }
 
 // This version uses legacy #[allow_absurd_cast] to suppress the warning
 #[allow_absurd_cast]
-fun test_suppressed_legacy() {
+fun test_suppressed_legacy(): Null {
     let x = "hello" as Num
     echo("{x}")
 }
 
 // This version uses new canonical #[allow(correctness::absurd_cast)] syntax
 #[allow(correctness::absurd_cast)]
-fun test_suppressed_canonical() {
+fun test_suppressed_canonical(): Null {
     let x = "hello" as Bool
     echo("{x}")
 }
 
 // This function should NOT trigger warning (Num to Text is fine)
-fun test_no_warning() {
+fun test_no_warning(): Null {
     let x = 42 as Text
     echo(x)
 }
