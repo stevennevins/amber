@@ -141,6 +141,61 @@ pub fn parse_lint_directives(attr: &str) -> Vec<LintDirective> {
     directives
 }
 
+/// Checks if an attribute looks like a malformed lint directive.
+/// Returns a warning message if the attribute appears to be a typo or malformed directive.
+pub fn check_malformed_directive(attr: &str) -> Option<String> {
+    // List of valid directive prefixes
+    let valid_prefixes = ["allow(", "warn(", "deny(", "forbid("];
+    let typo_patterns = [
+        ("alow(", "allow("),
+        ("alllw(", "allow("),
+        ("alolw(", "allow("),
+        ("warrn(", "warn("),
+        ("wran(", "warn("),
+        ("dney(", "deny("),
+        ("dnay(", "deny("),
+        ("forbi(", "forbid("),
+        ("forbdi(", "forbid("),
+    ];
+
+    // Check for common typos
+    for (typo, correct) in &typo_patterns {
+        if attr.starts_with(typo) {
+            return Some(format!(
+                "malformed directive `#[{}]`: did you mean `#[{}`?",
+                attr, correct
+            ));
+        }
+    }
+
+    // Check for missing closing parenthesis
+    for prefix in &valid_prefixes {
+        if attr.starts_with(prefix) && !attr.ends_with(')') {
+            return Some(format!(
+                "malformed directive `#[{}]`: missing closing parenthesis",
+                attr
+            ));
+        }
+    }
+
+    // Check for directives with empty content
+    for prefix in &valid_prefixes {
+        if attr.starts_with(prefix) && attr.ends_with(')') {
+            let content_start = prefix.len();
+            let content_end = attr.len() - 1;
+            let content = &attr[content_start..content_end];
+            if content.trim().is_empty() {
+                return Some(format!(
+                    "malformed directive `#[{}]`: empty lint target",
+                    attr
+                ));
+            }
+        }
+    }
+
+    None
+}
+
 /// Maps a lint ID to the corresponding CCFlag (for allow directives).
 fn lint_id_to_ccflag(lint_id: &str) -> CCFlags {
     match lint_id {
@@ -254,6 +309,36 @@ mod tests {
         // Invalid format should return empty vec
         let directives = parse_lint_directives("invalid_format");
         assert!(directives.is_empty());
+    }
+
+    #[test]
+    fn test_malformed_directive_typo() {
+        let warning = check_malformed_directive("alow(style::nested_if_else)");
+        assert!(warning.is_some());
+        assert!(warning.unwrap().contains("did you mean"));
+    }
+
+    #[test]
+    fn test_malformed_directive_unclosed() {
+        let warning = check_malformed_directive("allow(style::nested_if_else");
+        assert!(warning.is_some());
+        assert!(warning.unwrap().contains("missing closing parenthesis"));
+    }
+
+    #[test]
+    fn test_malformed_directive_empty() {
+        let warning = check_malformed_directive("allow()");
+        assert!(warning.is_some());
+        assert!(warning.unwrap().contains("empty lint target"));
+    }
+
+    #[test]
+    fn test_valid_directive_no_warning() {
+        // Valid directives should return None
+        assert!(check_malformed_directive("allow(style::nested_if_else)").is_none());
+        assert!(check_malformed_directive("warn(correctness::dead_code)").is_none());
+        assert!(check_malformed_directive("deny(style)").is_none());
+        assert!(check_malformed_directive("forbid(correctness)").is_none());
     }
 }
 

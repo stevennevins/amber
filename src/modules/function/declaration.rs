@@ -12,7 +12,7 @@ use crate::modules::typecheck::TypeCheckModule;
 use crate::modules::types::parse_type;
 use crate::modules::types::{Type, Typed};
 use crate::modules::variable::variable_name_extensions;
-use crate::utils::cc_flags::{CCFlags, LintDirective, get_all_ccflags_by_name, parse_lint_directives};
+use crate::utils::cc_flags::{CCFlags, LintDirective, get_all_ccflags_by_name, parse_lint_directives, check_malformed_directive};
 use crate::utils::context::Context;
 use crate::utils::function_cache::FunctionInstance;
 use crate::utils::function_interface::FunctionInterface;
@@ -164,13 +164,24 @@ impl SyntaxModule<ParserMetadata> for FunctionDeclaration {
         // Get all the user-defined compiler flags and lint directives
         while let Ok(flag) = token_by(meta, |val| val.starts_with("#[")) {
             let attr_content = &flag[2..flag.len() - 1];
+            let attr_tok = meta.get_current_token();
             // Parse CCFlags for backward compatibility (allow directives)
-            for ccflag in get_all_ccflags_by_name(attr_content) {
-                self.flags.insert(ccflag);
+            let ccflags: Vec<_> = get_all_ccflags_by_name(attr_content);
+            for ccflag in &ccflags {
+                self.flags.insert(*ccflag);
             }
             // Parse lint directives for the lint framework (all levels)
-            for directive in parse_lint_directives(attr_content) {
-                self.lint_directives.push(directive);
+            let directives = parse_lint_directives(attr_content);
+            for directive in &directives {
+                self.lint_directives.push(directive.clone());
+            }
+            // Check for malformed directives if nothing was parsed
+            if ccflags.is_empty() && directives.is_empty() {
+                if let Some(warning) = check_malformed_directive(attr_content) {
+                    let msg = Message::new_warn_at_token(meta, attr_tok)
+                        .message(warning);
+                    meta.add_message(msg);
+                }
             }
         }
         let doc_index = meta.get_index();
