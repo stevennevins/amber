@@ -17,18 +17,18 @@ use super::levels::Level;
 /// Walks the AST and invokes late lint pass callbacks.
 ///
 /// This is the primary visitor used for typed lints that run after type checking.
-pub fn walk_late<P: LateLintPass>(pass: &mut P, ctx: &mut LintContext, block: &Block) {
+pub fn walk_late<P: LateLintPass + ?Sized>(pass: &mut P, ctx: &mut LintContext, block: &Block) {
     pass.check_file(ctx, block);
     walk_block_late(pass, ctx, block);
 }
 
-fn walk_block_late<P: LateLintPass>(pass: &mut P, ctx: &mut LintContext, block: &Block) {
+fn walk_block_late<P: LateLintPass + ?Sized>(pass: &mut P, ctx: &mut LintContext, block: &Block) {
     for stmt in &block.statements {
         walk_stmt_late(pass, ctx, stmt);
     }
 }
 
-fn walk_stmt_late<P: LateLintPass>(pass: &mut P, ctx: &mut LintContext, stmt: &Statement) {
+fn walk_stmt_late<P: LateLintPass + ?Sized>(pass: &mut P, ctx: &mut LintContext, stmt: &Statement) {
     pass.check_stmt(ctx, stmt);
 
     if let Some(ref value) = stmt.value {
@@ -72,7 +72,7 @@ fn walk_stmt_late<P: LateLintPass>(pass: &mut P, ctx: &mut LintContext, stmt: &S
     }
 }
 
-fn walk_expr_late<P: LateLintPass>(pass: &mut P, ctx: &mut LintContext, expr: &Expr) {
+fn walk_expr_late<P: LateLintPass + ?Sized>(pass: &mut P, ctx: &mut LintContext, expr: &Expr) {
     pass.check_expr(ctx, expr);
     // Note: Most expression fields are private, so the pass handles
     // any deeper inspection via check_expr

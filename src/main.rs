@@ -27,6 +27,9 @@ use std::io::{prelude::*, stdin};
 use std::path::PathBuf;
 use std::process::Command;
 use std::{fs, io};
+use lint::config::find_and_load_config;
+use lint::context::LintConfig;
+use lint::levels::{Level, LevelSource};
 
 fn get_version() -> &'static str {
     built_info::GIT_VERSION.unwrap_or(built_info::PKG_VERSION)
@@ -375,10 +378,64 @@ fn handle_completion() {
     clap_complete::generate(Shell::Bash, &mut command, name, &mut io::stdout());
 }
 
+/// Builds a LintConfig from CLI lint level arguments.
+fn build_lint_config(
+    allow: &[String],
+    warn: &[String],
+    deny: &[String],
+    forbid: &[String],
+    input_path: Option<&PathBuf>,
+) -> LintConfig {
+    let mut config = LintConfig::new();
+
+    // Load config file if present (in the same directory as input file, or current dir)
+    if let Some(path) = input_path {
+        if let Some(parent) = path.parent() {
+            if let Some(parsed) = find_and_load_config(parent) {
+                parsed.apply_to(&mut config);
+            }
+        }
+    }
+
+    // Apply CLI overrides (highest precedence)
+    for lint_id in allow {
+        config.set_lint_level(lint_id, Level::Allow, LevelSource::CommandLine);
+    }
+    for lint_id in warn {
+        config.set_lint_level(lint_id, Level::Warn, LevelSource::CommandLine);
+    }
+    for lint_id in deny {
+        config.set_lint_level(lint_id, Level::Deny, LevelSource::CommandLine);
+    }
+    for lint_id in forbid {
+        config.set_lint_level(lint_id, Level::Forbid, LevelSource::CommandLine);
+    }
+
+    config
+}
+
 fn handle_check(command: CheckCommand) -> i32 {
-    let options = CompilerOptions::from_args(&command.no_proc, false, false, None);
-    compile_input(command.input, options);
-    0
+    if command.no_lints {
+        // Just compile, no lints
+        let options = CompilerOptions::from_args(&command.no_proc, false, false, None);
+        compile_input(command.input, options);
+        return 0;
+    }
+
+    let lint_config = build_lint_config(
+        &command.allow,
+        &command.warn,
+        &command.deny,
+        &command.forbid,
+        Some(&command.input),
+    );
+
+    let options = CompilerOptions::from_args(&command.no_proc, false, false, None)
+        .with_lints(lint_config);
+    let (_, has_messages) = compile_input(command.input, options);
+
+    // Return non-zero if there were any warnings/errors (including lint errors)
+    if has_messages { 1 } else { 0 }
 }
 
 fn handle_lint(command: LintCommand) -> i32 {
@@ -411,10 +468,26 @@ fn handle_lint(command: LintCommand) -> i32 {
         }
     };
 
+    let mut lint_config = build_lint_config(
+        &command.allow,
+        &command.warn,
+        &command.deny,
+        &command.forbid,
+        Some(&input),
+    );
+
+    // Enable fix mode if requested
+    if command.fix {
+        lint_config.fix_mode = true;
+    }
+
     // Compile and lint
-    let options = CompilerOptions::from_args(&[], false, false, None);
-    compile_input(input, options);
-    0
+    let options = CompilerOptions::from_args(&[], false, false, None)
+        .with_lints(lint_config);
+    let (_, has_messages) = compile_input(input, options);
+
+    // Return non-zero if there were any warnings/errors
+    if has_messages { 1 } else { 0 }
 }
 
 #[cfg(windows)]

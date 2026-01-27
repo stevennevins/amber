@@ -8,22 +8,22 @@ use super::diag::LintDiagnostic;
 use super::registry::{global_registry, LintRegistry};
 use super::pass::LateLintPass;
 use super::visitor::walk_late;
+use super::passes;
 
 /// Runs all registered late (typed) lints on the given block.
 pub fn run_late_lints(
-    _block: &Block,
+    block: &Block,
     meta: &ParserMetadata,
     options: &LintRunOptions,
 ) -> LintRunResult {
     let registry = global_registry();
-    let ctx = LintContext::new(meta, &options.config, registry);
+    let mut ctx = LintContext::new(meta, &options.config, registry);
 
     // Run all registered late lint passes
-    // For now, we don't have any passes registered, but the infrastructure is ready
-    // Passes would be run like:
-    // for pass in &mut late_passes {
-    //     walk_late(pass, &mut ctx, block);
-    // }
+    let mut late_passes = passes::late_passes();
+    for pass in &mut late_passes {
+        walk_late(pass.as_mut(), &mut ctx, block);
+    }
 
     let diagnostics = ctx.into_diagnostics();
     LintRunResult::new(diagnostics)

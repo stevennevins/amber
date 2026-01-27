@@ -9,6 +9,7 @@ use crate::translate::check_all_blocks;
 use crate::translate::module::TranslateModule;
 use crate::utils::{pluralize, ParserMetadata, TranslateMetadata};
 use crate::rules;
+use crate::lint::{self, LintConfig, LintRunOptions};
 use postprocessor::PostProcessor;
 use colored::Colorize;
 use heraclitus_compiler::prelude::*;
@@ -35,19 +36,27 @@ pub struct CompilerOptions {
     pub minify: bool,
     pub test_mode: bool,
     pub test_name: Option<String>,
+    pub lint_config: Option<LintConfig>,
+    pub run_lints: bool,
 }
 
 impl Default for CompilerOptions {
     fn default() -> Self {
         let no_proc = vec![String::from("*")];
-        Self { no_proc, minify: false, test_mode: false, test_name: None }
+        Self { no_proc, minify: false, test_mode: false, test_name: None, lint_config: None, run_lints: false }
     }
 }
 
 impl CompilerOptions {
     pub fn from_args(no_proc: &[String], minify: bool, test_mode: bool, test_name: Option<String>) -> Self {
         let no_proc = no_proc.to_owned();
-        Self { no_proc, minify, test_mode, test_name }
+        Self { no_proc, minify, test_mode, test_name, lint_config: None, run_lints: false }
+    }
+
+    pub fn with_lints(mut self, config: LintConfig) -> Self {
+        self.lint_config = Some(config);
+        self.run_lints = true;
+        self
     }
 }
 
@@ -334,10 +343,46 @@ impl AmberCompiler {
         Ok((block, meta))
     }
 
+    /// Runs lints on the type-checked block and adds diagnostics to metadata messages.
+    pub fn run_lints(&self, block: &Block, meta: &mut ParserMetadata) -> bool {
+        if !self.options.run_lints {
+            return false;
+        }
+
+        let time = Instant::now();
+
+        let config = self.options.lint_config.clone().unwrap_or_else(LintConfig::new);
+        let lint_options = LintRunOptions {
+            config,
+            run_early_lints: false,
+            run_late_lints: true,
+            run_bash_lints: false,
+        };
+
+        let result = lint::lint_source(block, meta, &lint_options);
+        let lint_messages = lint::run_lints(block, meta, &lint_options);
+
+        // Add lint messages to parser metadata
+        meta.messages.extend(lint_messages);
+
+        if Self::env_flag_set(AMBER_DEBUG_TIME) {
+            let pathname = self.path.clone().unwrap_or(String::from("unknown"));
+            println!(
+                "[{}]\tin\t{}ms\t{pathname}",
+                "Lints".yellow(),
+                time.elapsed().as_millis()
+            );
+        }
+
+        result.has_errors
+    }
+
     pub fn compile(&self) -> Result<(Vec<Message>, String), Message> {
         let tokens = self.tokenize()?;
         let (block, meta) = self.parse(tokens)?;
-        let (block, meta) = self.typecheck(block, meta)?;
+        let (block, mut meta) = self.typecheck(block, meta)?;
+        // Run lints after typecheck
+        self.run_lints(&block, &mut meta);
         let messages = meta.messages.clone();
         let code = self.translate(block, meta)?;
         Ok((messages, code))

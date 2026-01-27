@@ -66,6 +66,7 @@ pub mod runner;
 pub mod output;
 pub mod fix;
 pub mod config;
+pub mod passes;
 
 // Re-export commonly used types for external use
 pub use context::{LintConfig, LintRunOptions};
