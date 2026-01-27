@@ -1,0 +1,20 @@
+# Expected warnings for forbid nested scopes test
+# Tests the interaction of forbid, allow, and warn directives
+
+# test_forbid_alone: forbid should emit warning
+camelCaseVar' is not in snake case
+
+# test_allow_works: allow should suppress camel_case warning
+! allowedCamelCase' is not in snake case
+
+# test_forbid_stronger_than_warn: forbid takes precedence over warn
+warnCamelCase' is not in snake case
+
+# test_deny_emits_warning: deny should emit warning
+denyCamelCase' is not in snake case
+
+# test_group_allow_suppresses_all: group allow suppresses all style lints
+! groupAllowedCamelCase' is not in snake case
+
+# test_group_forbid_warns_all: group forbid should emit warning
+groupForbidCamelCase' is not in snake case

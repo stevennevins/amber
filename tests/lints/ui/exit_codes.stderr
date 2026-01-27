@@ -1,0 +1,5 @@
+# Expected warnings for exit code test
+# Tests that camel_case lint produces warning at warn level
+
+# test_warn_level: should produce camel_case warning
+camelCase' is not in snake case

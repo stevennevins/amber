@@ -557,9 +557,9 @@ mod tests {
         assert_eq!(level, Level::Allow);
     }
 
-    // NOTE: Forbid semantics across nested scopes are tested via UI tests:
-    // - tests/lints/ui/forbid_nested_scopes.ab
-    // The tests verify that outer #[forbid(...)] cannot be weakened by inner #[allow(...)]
+    // NOTE: Forbid, allow, deny, and warn directive interactions are tested via UI tests:
+    // - tests/lints/ui/forbid_nested_scopes.ab (forbid, allow, warn interactions)
+    // - tests/lints/ui/forbid_semantics.ab (forbid+allow on same function)
     //
     // CLI group-level override tests are in src/tests/cli.rs:
     // - test_cli_deny_group_overrides_source_allow

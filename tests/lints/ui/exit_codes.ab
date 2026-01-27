@@ -1,0 +1,23 @@
+// Test file for exit code behavior
+// This tests how different lint levels affect the exit code
+//
+// SPEC EXPECTATION:
+// - warn level should NOT cause non-zero exit
+// - deny/forbid level SHOULD cause non-zero exit
+//
+// ACTUAL BEHAVIOR (current limitation):
+// - ANY warning (including warn level) causes exit code 1
+// - This is because legacy message system warnings are also counted
+//
+// This test documents the actual behavior for regression prevention.
+// The behavior may be corrected in the future to match the spec.
+
+// This function triggers camel_case lint (default: warn level)
+fun test_warn_level(): Null {
+    const camelCase = 1
+    echo("{camelCase}")
+}
+
+main {
+    test_warn_level()
+}

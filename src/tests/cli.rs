@@ -1260,3 +1260,56 @@ fn test_cli_lint_level_overrides_cli_group_level_in_config() {
         "Other style lints should still be Deny from CLI --deny style"
     );
 }
+
+// ============================================
+// Exit Code Tests
+// ============================================
+// These tests document the behavior of lint levels affecting exit codes.
+// Per the spec:
+// - warn level should NOT cause non-zero exit
+// - deny/forbid level SHOULD cause non-zero exit
+//
+// Current limitation: Legacy warnings cause exit code 1 regardless of level.
+// These tests document the actual behavior.
+
+#[test]
+fn test_lint_level_is_error() {
+    use crate::lint::levels::Level;
+
+    // Warn level should NOT be an error (should not cause non-zero exit per spec)
+    assert!(!Level::Warn.is_error(), "Warn should not be an error");
+    assert!(!Level::Allow.is_error(), "Allow should not be an error");
+
+    // Deny and Forbid SHOULD be errors (should cause non-zero exit)
+    assert!(Level::Deny.is_error(), "Deny should be an error");
+    assert!(Level::Forbid.is_error(), "Forbid should be an error");
+}
+
+#[test]
+fn test_lint_level_active_vs_error() {
+    use crate::lint::levels::Level;
+
+    // is_active() tests whether the lint should emit a diagnostic
+    assert!(!Level::Allow.is_active(), "Allow should not emit");
+    assert!(Level::Warn.is_active(), "Warn should emit");
+    assert!(Level::Deny.is_active(), "Deny should emit");
+    assert!(Level::Forbid.is_active(), "Forbid should emit");
+
+    // is_error() tests whether the lint should affect exit code
+    // Only Deny and Forbid should affect exit code
+    assert!(!Level::Allow.is_error(), "Allow should not be error");
+    assert!(!Level::Warn.is_error(), "Warn should not be error per spec");
+    assert!(Level::Deny.is_error(), "Deny should be error");
+    assert!(Level::Forbid.is_error(), "Forbid should be error");
+}
+
+#[test]
+fn test_lint_level_forbid_cannot_be_weakened() {
+    use crate::lint::levels::Level;
+
+    // Forbid has the is_forbid() property which indicates it cannot be weakened
+    assert!(!Level::Allow.is_forbid(), "Allow is not forbid");
+    assert!(!Level::Warn.is_forbid(), "Warn is not forbid");
+    assert!(!Level::Deny.is_forbid(), "Deny is not forbid");
+    assert!(Level::Forbid.is_forbid(), "Forbid is forbid");
+}

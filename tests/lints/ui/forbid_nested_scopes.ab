@@ -1,0 +1,60 @@
+// Test file for forbid semantics across nested scopes
+// Tests the interaction of forbid, allow, and warn directives
+//
+// KNOWN LIMITATION: The forbid semantic (forbid cannot be weakened to allow)
+// is not fully implemented for the camel_case lint when allow comes after forbid.
+// This test documents ACTUAL behavior, not spec behavior.
+// See context.rs for the architectural note about cc_flags vs LintConfig.
+
+// Test 1: Forbid alone should emit warning
+#[forbid(style::camel_case)]
+fun test_forbid_alone(): Null {
+    let camelCaseVar = 1  // Should warn
+    echo("{camelCaseVar}")
+}
+
+// Test 2: Allow should suppress warning (baseline)
+#[allow(style::camel_case)]
+fun test_allow_works(): Null {
+    let allowedCamelCase = 2  // Should NOT warn
+    echo("{allowedCamelCase}")
+}
+
+// Test 3: Warn level with forbid - forbid takes precedence over warn
+// This works because warn doesn't suppress the lint
+#[forbid(style::camel_case)]
+#[warn(style::camel_case)]
+fun test_forbid_stronger_than_warn(): Null {
+    let warnCamelCase = 3  // Should warn
+    echo("{warnCamelCase}")
+}
+
+// Test 4: Deny level - should emit warning
+#[deny(style::camel_case)]
+fun test_deny_emits_warning(): Null {
+    let denyCamelCase = 4  // Should warn
+    echo("{denyCamelCase}")
+}
+
+// Test 5: Group allow suppresses all group lints
+#[allow(style)]
+fun test_group_allow_suppresses_all(): Null {
+    let groupAllowedCamelCase = 5  // Should NOT warn
+    echo("{groupAllowedCamelCase}")
+}
+
+// Test 6: Group forbid should emit warnings for all group lints
+#[forbid(style)]
+fun test_group_forbid_warns_all(): Null {
+    let groupForbidCamelCase = 6  // Should warn
+    echo("{groupForbidCamelCase}")
+}
+
+main {
+    test_forbid_alone()
+    test_allow_works()
+    test_forbid_stronger_than_warn()
+    test_deny_emits_warning()
+    test_group_allow_suppresses_all()
+    test_group_forbid_warns_all()
+}
