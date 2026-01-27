@@ -483,7 +483,10 @@ fn build_lint_config(
     if let Some(config_path) = explicit_config {
         match lint::config::load_config_file(config_path) {
             Ok(parsed) => {
-                parsed.apply_to(&mut config);
+                let warnings = parsed.apply_to_with_registry(&mut config, registry);
+                for warning in warnings {
+                    Message::new_warn_msg(warning).show();
+                }
             }
             Err(e) => {
                 return Err(format!("Failed to load config file '{}': {}", config_path.display(), e));
@@ -493,7 +496,10 @@ fn build_lint_config(
         // Fall back to searching for config file
         if let Some(parent) = path.parent() {
             if let Some(parsed) = find_and_load_config(parent) {
-                parsed.apply_to(&mut config);
+                let warnings = parsed.apply_to_with_registry(&mut config, registry);
+                for warning in warnings {
+                    Message::new_warn_msg(warning).show();
+                }
             }
         }
     }

@@ -42,10 +42,12 @@ fn walk_stmt_late<P: LateLintPass + ?Sized>(pass: &mut P, ctx: &mut LintContext,
                 let mut unknown_lints: Vec<String> = Vec::new();
                 for directive in &func.lint_directives {
                     let level = directive_level_to_lint_level(directive.level);
-                    if !ctx.is_valid_lint_id(&directive.lint_id) {
+                    if ctx.is_valid_lint_id(&directive.lint_id) {
+                        // Only add valid lint IDs to scope overrides
+                        overrides.insert(directive.lint_id.clone(), level);
+                    } else {
                         unknown_lints.push(directive.lint_id.clone());
                     }
-                    overrides.insert(directive.lint_id.clone(), level);
                 }
                 // Warn about unknown lints (after collecting to avoid multiple warnings)
                 for lint_id in unknown_lints {

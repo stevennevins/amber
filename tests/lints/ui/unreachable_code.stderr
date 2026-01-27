@@ -1,0 +1,11 @@
+# Expected warnings for unreachable_code lint test
+
+# Positive cases - these SHOULD trigger warnings
+# test_code_after_return: code after return
+code after `return` is unreachable
+
+# test_nested_unreachable: code after return in nested block
+code after `return` is unreachable
+
+# The warning should NOT appear for suppressed functions
+! test_suppressed

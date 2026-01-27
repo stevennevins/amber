@@ -186,7 +186,7 @@ To suppress this lint, add `#[allow(style::generic_return)]` to the function."#,
         self.register(LintDefinition::new(
             UNREACHABLE_CODE,
             LintGroup::Correctness,
-            Level::Allow,  // Off by default - opt-in lint
+            Level::Warn,  // Implemented - warn by default
             "code after a return statement will never execute",
             r#"This lint detects statements that appear after an unconditional
 return, break, continue, or fail statement and will never be executed.
@@ -199,7 +199,6 @@ fun example() {
 }
 ```
 
-To enable this lint, use `-W correctness::unreachable_code` or `--warn correctness::unreachable_code`.
 To suppress this lint, add `#[allow(correctness::unreachable_code)]` to the function."#,
             false,
         ));
@@ -475,13 +474,6 @@ mod tests {
             "style::generic_return should be Allow by default (opt-in)"
         );
 
-        // correctness::unreachable_code - off by default
-        assert_eq!(
-            registry.default_level("correctness::unreachable_code"),
-            Level::Allow,
-            "correctness::unreachable_code should be Allow by default (opt-in)"
-        );
-
         // complexity::deep_nesting - off by default
         assert_eq!(
             registry.default_level("complexity::deep_nesting"),
@@ -499,6 +491,7 @@ mod tests {
         assert_eq!(registry.default_level("style::camel_case"), Level::Warn);
         assert_eq!(registry.default_level("correctness::absurd_cast"), Level::Warn);
         assert_eq!(registry.default_level("correctness::dead_code"), Level::Warn);
+        assert_eq!(registry.default_level("correctness::unreachable_code"), Level::Warn);
         assert_eq!(registry.default_level("correctness::always_true_condition"), Level::Warn);
         assert_eq!(registry.default_level("perf::needless_subshell"), Level::Warn);
         assert_eq!(registry.default_level("bash::requires_bash_5"), Level::Warn);

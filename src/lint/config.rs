@@ -8,6 +8,7 @@ use std::path::Path;
 use super::context::LintConfig;
 use super::ids::LintGroup;
 use super::levels::{Level, LevelSource};
+use super::registry::LintRegistry;
 
 /// Errors that can occur during config parsing.
 #[derive(Debug)]
@@ -44,6 +45,32 @@ pub struct ParsedConfig {
 
 impl ParsedConfig {
     /// Applies this configuration to a LintConfig.
+    ///
+    /// If a registry is provided, validates lint IDs and returns warnings for unknown ones.
+    /// Unknown lint IDs are still applied (to allow forward compatibility) but generate warnings.
+    pub fn apply_to_with_registry(&self, config: &mut LintConfig, registry: &LintRegistry) -> Vec<String> {
+        let mut warnings = Vec::new();
+
+        if let Some(level) = self.default {
+            config.set_default_level(level);
+        }
+
+        for (group, level) in &self.groups {
+            config.set_group_level(*group, *level, LevelSource::Config);
+        }
+
+        for (lint_id, level) in &self.rules {
+            // Validate lint ID against registry
+            if registry.get(lint_id).is_none() && LintGroup::from_str(lint_id).is_none() {
+                warnings.push(format!("unknown lint in config: `{}`", lint_id));
+            }
+            config.set_lint_level(lint_id, *level, LevelSource::Config);
+        }
+
+        warnings
+    }
+
+    /// Applies this configuration to a LintConfig without validation.
     pub fn apply_to(&self, config: &mut LintConfig) {
         if let Some(level) = self.default {
             config.set_default_level(level);

@@ -379,10 +379,9 @@ correctness = "deny"
 
     // Apply to a LintConfig and verify settings
     let mut lint_config = LintConfig::new();
-    parsed.apply_to(&mut lint_config);
-
-    // Use the registry to resolve levels
     let registry = crate::lint::registry::global_registry();
+    let warnings = parsed.apply_to_with_registry(&mut lint_config, registry);
+    assert!(warnings.is_empty(), "Valid lint IDs should produce no warnings");
 
     // nested_if_else should be allowed (from rules section)
     let level = lint_config.resolve_level("style::nested_if_else", registry);
@@ -395,6 +394,35 @@ correctness = "deny"
     // style lints (other than nested_if_else) should use default warn
     let level = lint_config.resolve_level("style::camel_case", registry);
     assert_eq!(level, Level::Warn, "other style lints should use default warn");
+}
+
+#[test]
+fn test_config_file_unknown_lint_warning() {
+    use crate::lint::config::parse_config;
+    use crate::lint::context::LintConfig;
+    use crate::lint::levels::Level;
+
+    // Config with an unknown lint ID
+    let config_content = r#"
+[lints.rules]
+"style::nested_if_else" = "allow"
+"style::nonexistent_lint" = "deny"
+"unknown::completely_fake" = "warn"
+"#;
+
+    let parsed = parse_config(config_content).expect("Config should parse");
+    let mut lint_config = LintConfig::new();
+    let registry = crate::lint::registry::global_registry();
+    let warnings = parsed.apply_to_with_registry(&mut lint_config, registry);
+
+    // Should have warnings for the two unknown lints
+    assert_eq!(warnings.len(), 2, "Should have 2 warnings for unknown lints");
+    assert!(warnings.iter().any(|w| w.contains("style::nonexistent_lint")));
+    assert!(warnings.iter().any(|w| w.contains("unknown::completely_fake")));
+
+    // Valid lint should still be applied
+    let level = lint_config.resolve_level("style::nested_if_else", registry);
+    assert_eq!(level, Level::Allow, "Valid lint should still be applied");
 }
 
 // ============================================

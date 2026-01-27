@@ -1,0 +1,36 @@
+// Test file for correctness::unreachable_code lint
+// This tests that code after return/break/continue triggers warnings
+
+// This function should trigger unreachable_code warning
+fun test_code_after_return(): Num {
+    return 42
+    echo("never runs")  // unreachable
+}
+
+// Suppressed with canonical directive
+#[allow(correctness::unreachable_code)]
+fun test_suppressed(): Num {
+    return 42
+    echo("unreachable but suppressed")
+}
+
+// No warning - no return before echo
+fun test_no_warning(): Num {
+    echo("runs")
+    return 42
+}
+
+// Code after return in nested block should trigger warning
+fun test_nested_unreachable(): Num {
+    if true {
+        return 1
+        echo("unreachable in if block")  // unreachable
+    }
+    return 0
+}
+
+main {
+    test_code_after_return()
+    test_suppressed()
+    test_no_warning()
+}
