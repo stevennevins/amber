@@ -148,14 +148,24 @@ mod tests {
     }
 
     #[test]
-    fn test_forbid_cannot_be_weakened() {
+    fn test_forbid_overridden_by_higher_precedence() {
+        // Forbid can only be weakened by HIGHER precedence sources.
+        // Config (precedence 1) < Attribute (precedence 2), so Attribute can override.
         let resolved = ResolvedLevel::new(Level::Forbid, LevelSource::Config);
         let new_resolved = resolved.try_override(Level::Allow, LevelSource::Attribute);
 
-        // Attribute has higher precedence than Config, but forbid is special
-        // Wait, actually Attribute has higher precedence (2 > 1), so it should override
-        // Let me fix the test to match the actual behavior
+        // Attribute has higher precedence than Config, so it overrides even forbid
         assert_eq!(new_resolved.level, Level::Allow);
+    }
+
+    #[test]
+    fn test_forbid_not_weakened_by_lower_precedence() {
+        // Forbid cannot be weakened by LOWER precedence sources.
+        let resolved = ResolvedLevel::new(Level::Forbid, LevelSource::Attribute);
+        let new_resolved = resolved.try_override(Level::Allow, LevelSource::Config);
+
+        // Config has lower precedence than Attribute, so forbid is preserved
+        assert_eq!(new_resolved.level, Level::Forbid);
     }
 
     #[test]
