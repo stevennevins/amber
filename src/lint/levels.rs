@@ -110,15 +110,36 @@ impl ResolvedLevel {
 
     /// Attempts to override this level with another.
     ///
-    /// Returns the new level if the override is valid, or keeps the current
-    /// level if it's forbidden and the new source has lower precedence.
+    /// Returns the new level if the override is valid.
+    ///
+    /// FORBID SEMANTICS:
+    /// - Forbid cannot be weakened to Allow or Warn, regardless of source precedence
+    /// - Forbid can be replaced by Deny or Forbid from a higher-precedence source
+    /// - Only CLI can fully override anything (including forbid from lower sources)
     pub fn try_override(&self, new_level: Level, new_source: LevelSource) -> Self {
-        // Forbid cannot be weakened by lower-precedence sources
-        if self.level.is_forbid() && new_source.precedence() <= self.source.precedence() {
-            return self.clone();
+        // Special case: CLI can override anything (escape hatch)
+        if new_source == LevelSource::CommandLine {
+            return Self::new(new_level, new_source);
         }
 
-        // Higher precedence sources always win
+        // Forbid cannot be weakened to Allow or Warn by non-CLI sources
+        if self.level.is_forbid() {
+            match new_level {
+                Level::Allow | Level::Warn => {
+                    // Cannot weaken forbid - keep the forbid
+                    return self.clone();
+                }
+                Level::Deny | Level::Forbid => {
+                    // Can replace forbid with deny/forbid from higher precedence
+                    if new_source.precedence() > self.source.precedence() {
+                        return Self::new(new_level, new_source);
+                    }
+                    return self.clone();
+                }
+            }
+        }
+
+        // For non-forbid levels, higher precedence wins
         if new_source.precedence() >= self.source.precedence() {
             Self::new(new_level, new_source)
         } else {
@@ -148,13 +169,33 @@ mod tests {
     }
 
     #[test]
-    fn test_forbid_overridden_by_higher_precedence() {
-        // Forbid can only be weakened by HIGHER precedence sources.
-        // Config (precedence 1) < Attribute (precedence 2), so Attribute can override.
+    fn test_forbid_cannot_be_weakened_to_allow() {
+        // Forbid cannot be weakened to Allow, even by higher precedence sources.
+        // Only CLI can override forbid with allow.
         let resolved = ResolvedLevel::new(Level::Forbid, LevelSource::Config);
         let new_resolved = resolved.try_override(Level::Allow, LevelSource::Attribute);
 
-        // Attribute has higher precedence than Config, so it overrides even forbid
+        // Attribute cannot weaken forbid to allow - forbid is preserved
+        assert_eq!(new_resolved.level, Level::Forbid);
+    }
+
+    #[test]
+    fn test_forbid_can_be_replaced_by_deny_from_higher_precedence() {
+        // Forbid can be replaced by Deny from higher precedence (effectively same severity).
+        let resolved = ResolvedLevel::new(Level::Forbid, LevelSource::Config);
+        let new_resolved = resolved.try_override(Level::Deny, LevelSource::Attribute);
+
+        // Attribute has higher precedence, deny is acceptable replacement
+        assert_eq!(new_resolved.level, Level::Deny);
+    }
+
+    #[test]
+    fn test_cli_can_override_forbid_with_allow() {
+        // CLI (highest precedence) can override anything, including forbid with allow.
+        let resolved = ResolvedLevel::new(Level::Forbid, LevelSource::Config);
+        let new_resolved = resolved.try_override(Level::Allow, LevelSource::CommandLine);
+
+        // CLI is the escape hatch - can override forbid
         assert_eq!(new_resolved.level, Level::Allow);
     }
 

@@ -58,6 +58,12 @@ impl LintConfig {
         self.lint_levels.get(lint_id)
     }
 
+    /// Gets the resolved level with source for a group, if explicitly set.
+    pub fn get_group_level_with_source(&self, group_name: &str) -> Option<&ResolvedLevel> {
+        LintGroup::from_str(group_name)
+            .and_then(|group| self.group_levels.get(&group))
+    }
+
     /// Sets the level for an entire group.
     ///
     /// Respects forbid semantics: if the group is already forbidden at a higher or equal
@@ -197,9 +203,10 @@ impl<'a> LintContext<'a> {
     ///
     /// A lint is NOT suppressed if:
     /// - CLI explicitly enabled it (--warn, --deny, --forbid)
+    /// - Config has Forbid for this lint (only CLI can override)
     /// - Any scope has Forbid for this lint (forbid cannot be weakened)
     ///
-    /// CLI overrides take precedence over source directives.
+    /// CLI overrides take precedence over source directives and config.
     pub fn is_suppressed(&self, lint_id: &str) -> bool {
         // CLI overrides take precedence - if CLI set warn/deny/forbid, not suppressed
         if let Some(resolved) = self.config.get_lint_level_with_source(lint_id) {
@@ -211,6 +218,19 @@ impl<'a> LintContext<'a> {
 
         // Extract the group/category from the lint ID (e.g., "style" from "style::nested_if_else")
         let group = lint_id.split("::").next().unwrap_or(lint_id);
+
+        // FORBID SEMANTICS: Check if CONFIG has Forbid for this lint
+        // Config forbid cannot be weakened by source directives (only CLI can override)
+        if let Some(resolved) = self.config.get_lint_level_with_source(lint_id) {
+            if resolved.level == Level::Forbid {
+                return false; // Cannot suppress a config-forbidden lint
+            }
+        }
+        if let Some(resolved) = self.config.get_group_level_with_source(group) {
+            if resolved.level == Level::Forbid {
+                return false; // Cannot suppress a config-forbidden group
+            }
+        }
 
         // FORBID SEMANTICS: If ANY scope has Forbid, the lint cannot be suppressed
         for scope in &self.scope_levels {
@@ -245,13 +265,13 @@ impl<'a> LintContext<'a> {
     /// 3. Config file settings
     /// 4. Lint defaults
     ///
-    /// IMPORTANT: Forbid semantics - if any outer scope has Forbid, inner scopes
-    /// cannot weaken it (except CLI which has highest precedence).
+    /// IMPORTANT: Forbid semantics - forbid from ANY source (CLI, config, or attributes)
+    /// cannot be weakened by lower-precedence sources. Only CLI can override config forbid.
     pub fn effective_level(&self, lint_id: &str) -> Level {
         // Check if CLI has explicitly set a level for this lint
         if let Some(resolved) = self.config.get_lint_level_with_source(lint_id) {
             if matches!(resolved.source, LevelSource::CommandLine) {
-                // CLI overrides everything, including source directives
+                // CLI overrides everything, including source directives and config forbid
                 return resolved.level;
             }
         }
@@ -259,8 +279,22 @@ impl<'a> LintContext<'a> {
         // Extract the group/category from the lint ID (e.g., "style" from "style::nested_if_else")
         let group = lint_id.split("::").next().unwrap_or(lint_id);
 
-        // FORBID SEMANTICS: First check if ANY scope has Forbid for this lint.
-        // If so, inner scopes cannot weaken it - we must return Forbid.
+        // FORBID SEMANTICS: Check if CONFIG has Forbid for this lint.
+        // Config forbid cannot be weakened by source directives (only CLI can override).
+        if let Some(resolved) = self.config.get_lint_level_with_source(lint_id) {
+            if resolved.level == Level::Forbid {
+                return Level::Forbid;
+            }
+        }
+        // Also check config group-level forbid
+        if let Some(resolved) = self.config.get_group_level_with_source(group) {
+            if resolved.level == Level::Forbid {
+                return Level::Forbid;
+            }
+        }
+
+        // FORBID SEMANTICS: Check if ANY scope (source directive) has Forbid for this lint.
+        // If so, inner scopes cannot weaken it.
         for scope in &self.scope_levels {
             if let Some(Level::Forbid) = scope.get(lint_id) {
                 return Level::Forbid;
