@@ -1,0 +1,9 @@
+# Expected warnings for group-level suppression test
+
+# The test_no_suppression function SHOULD trigger warnings
+camelCaseVar' is not in snake case
+You should use if-chain instead of nested if else statements
+
+# The test_group_suppression function should NOT trigger any warnings
+# because #[allow(style)] suppresses the entire style group
+! test_group_suppression

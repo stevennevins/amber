@@ -1,0 +1,40 @@
+// Test file for group-level suppression
+// This tests that #[allow(style)] suppresses all style lints (nested_if_else, camel_case)
+
+// This function has both style violations but suppresses the entire group
+#[allow(style)]
+fun test_group_suppression(x: Num) {
+    // This would normally trigger style::camel_case warning
+    let camelCaseVar = 1
+
+    // This would normally trigger style::nested_if_else warning
+    if x > 5 {
+        echo("a")
+    } else {
+        if x > 3 {
+            echo("b")
+        }
+    }
+
+    echo("{camelCaseVar}")
+}
+
+// This function has no suppression - should trigger warnings
+fun test_no_suppression(x: Num) {
+    let camelCaseVar = 2
+
+    if x > 5 {
+        echo("a")
+    } else {
+        if x > 3 {
+            echo("b")
+        }
+    }
+
+    echo("{camelCaseVar}")
+}
+
+main {
+    test_group_suppression(4)
+    test_no_suppression(4)
+}

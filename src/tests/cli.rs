@@ -564,3 +564,72 @@ fn test_cli_specific_overrides_group() {
         "Other style lints should use group allow"
     );
 }
+
+#[test]
+fn test_cli_forbid_not_overridden_by_attribute() {
+    use crate::lint::context::LintConfig;
+    use crate::lint::levels::{Level, LevelSource};
+
+    let mut config = LintConfig::new();
+    // CLI: forbid the lint
+    config.set_lint_level("style::nested_if_else", Level::Forbid, LevelSource::CommandLine);
+    // Source attribute attempts to allow (lower precedence - should be ignored)
+    config.set_lint_level("style::nested_if_else", Level::Allow, LevelSource::Attribute);
+
+    let registry = crate::lint::registry::global_registry();
+    let level = config.resolve_level("style::nested_if_else", registry);
+
+    // CLI forbid should win over source attribute allow
+    assert_eq!(
+        level,
+        Level::Forbid,
+        "CLI forbid should not be overridden by source attribute allow"
+    );
+}
+
+#[test]
+fn test_forbid_cannot_be_weakened_by_lower_precedence() {
+    use crate::lint::context::LintConfig;
+    use crate::lint::levels::{Level, LevelSource};
+
+    let mut config = LintConfig::new();
+
+    // Attribute level: forbid the lint (higher precedence)
+    config.set_lint_level("style::camel_case", Level::Forbid, LevelSource::Attribute);
+    // Config level: try to allow (lower precedence - should NOT override forbid)
+    config.set_lint_level("style::camel_case", Level::Allow, LevelSource::Config);
+
+    let registry = crate::lint::registry::global_registry();
+    let level = config.resolve_level("style::camel_case", registry);
+
+    // Forbid from attribute (higher precedence) should be preserved
+    // because config has LOWER precedence than attribute
+    assert_eq!(
+        level,
+        Level::Forbid,
+        "Forbid from attribute should not be weakened by config allow"
+    );
+}
+
+#[test]
+fn test_higher_precedence_can_override_forbid() {
+    use crate::lint::context::LintConfig;
+    use crate::lint::levels::{Level, LevelSource};
+
+    let mut config = LintConfig::new();
+
+    // Config level: forbid the lint (lower precedence)
+    config.set_lint_level("style::camel_case", Level::Forbid, LevelSource::Config);
+    // Attribute level: allow (higher precedence) - SHOULD override config forbid
+    config.set_lint_level("style::camel_case", Level::Allow, LevelSource::Attribute);
+
+    let registry = crate::lint::registry::global_registry();
+    let level = config.resolve_level("style::camel_case", registry);
+
+    // Attribute has HIGHER precedence than Config, so it CAN override forbid
+    assert_eq!(
+        level,
+        Level::Allow,
+        "Higher precedence source (Attribute) can override lower precedence forbid (Config)"
+    );
+}

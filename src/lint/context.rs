@@ -39,8 +39,18 @@ impl LintConfig {
     }
 
     /// Sets the level for a specific lint.
+    ///
+    /// Respects forbid semantics: if the lint is already forbidden at a higher or equal
+    /// precedence level, the forbid is preserved.
     pub fn set_lint_level(&mut self, lint_id: &str, level: Level, source: LevelSource) {
-        self.lint_levels.insert(lint_id.to_string(), ResolvedLevel::new(level, source));
+        let key = lint_id.to_string();
+        if let Some(existing) = self.lint_levels.get(&key) {
+            // Use try_override to respect forbid semantics
+            let new_resolved = existing.try_override(level, source);
+            self.lint_levels.insert(key, new_resolved);
+        } else {
+            self.lint_levels.insert(key, ResolvedLevel::new(level, source));
+        }
     }
 
     /// Gets the resolved level with source for a specific lint, if explicitly set.
@@ -49,8 +59,17 @@ impl LintConfig {
     }
 
     /// Sets the level for an entire group.
+    ///
+    /// Respects forbid semantics: if the group is already forbidden at a higher or equal
+    /// precedence level, the forbid is preserved.
     pub fn set_group_level(&mut self, group: LintGroup, level: Level, source: LevelSource) {
-        self.group_levels.insert(group, ResolvedLevel::new(level, source));
+        if let Some(existing) = self.group_levels.get(&group) {
+            // Use try_override to respect forbid semantics
+            let new_resolved = existing.try_override(level, source);
+            self.group_levels.insert(group, new_resolved);
+        } else {
+            self.group_levels.insert(group, ResolvedLevel::new(level, source));
+        }
     }
 
     /// Sets the global default level.
@@ -106,8 +125,6 @@ pub struct LintContext<'a> {
     diagnostics: Vec<LintDiagnostic>,
     /// Current scope's lint level overrides (from attributes).
     scope_levels: Vec<HashMap<String, Level>>,
-    /// Suppressed lints for current scope.
-    suppressed: HashSet<String>,
     /// Warnings about unknown lint IDs in source directives.
     unknown_lint_warnings: Vec<String>,
 }
@@ -120,7 +137,6 @@ impl<'a> LintContext<'a> {
             registry,
             diagnostics: Vec::new(),
             scope_levels: Vec::new(),
-            suppressed: HashSet::new(),
             unknown_lint_warnings: Vec::new(),
         }
     }
@@ -177,16 +193,6 @@ impl<'a> LintContext<'a> {
         self.scope_levels.pop();
     }
 
-    /// Adds a lint suppression for the current scope.
-    pub fn suppress_lint(&mut self, lint_id: &str) {
-        self.suppressed.insert(lint_id.to_string());
-    }
-
-    /// Clears suppressions (called when exiting a scope).
-    pub fn clear_suppressions(&mut self) {
-        self.suppressed.clear();
-    }
-
     /// Checks if a lint is suppressed in the current scope.
     ///
     /// A lint is NOT suppressed if CLI explicitly enabled it (--warn, --deny, --forbid).
@@ -198,10 +204,6 @@ impl<'a> LintContext<'a> {
                 // CLI explicitly set this lint - only suppressed if CLI set to Allow
                 return matches!(resolved.level, Level::Allow);
             }
-        }
-
-        if self.suppressed.contains(lint_id) {
-            return true;
         }
 
         // Extract the group/category from the lint ID (e.g., "style" from "style::nested_if_else")

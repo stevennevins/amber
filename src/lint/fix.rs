@@ -110,6 +110,7 @@ pub fn apply_fixes(diagnostics: &[LintDiagnostic], source_map: &HashMap<String, 
 
         // Apply non-conflicting edits
         let mut modified_source = source;
+        let mut file_applied = 0;
         for edit in applicable_edits {
             if edit.start <= modified_source.len()
                 && edit.end <= modified_source.len()
@@ -117,14 +118,15 @@ pub fn apply_fixes(diagnostics: &[LintDiagnostic], source_map: &HashMap<String, 
                 && modified_source.is_char_boundary(edit.end)
             {
                 modified_source.replace_range(edit.start..edit.end, &edit.replacement);
+                file_applied += 1;
                 result.applied += 1;
             } else {
                 result.skipped += 1;
             }
         }
 
-        // Write back if changes were made
-        if result.applied > 0 {
+        // Write back if changes were made to THIS file
+        if file_applied > 0 {
             match fs::write(&file_path, &modified_source) {
                 Ok(_) => {
                     result.modified_files.push(file_path);

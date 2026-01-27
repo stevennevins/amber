@@ -390,4 +390,74 @@ mod tests {
         let style_lints = registry.lints_in_group(LintGroup::Style);
         assert!(!style_lints.is_empty());
     }
+
+    #[test]
+    fn test_registry_completeness() {
+        // Verify all 10 declared lints are registered
+        let registry = LintRegistry::new();
+
+        // Total lint count
+        assert_eq!(registry.len(), 10, "Registry should have exactly 10 lints");
+
+        // Style lints (3)
+        assert!(registry.get("style::nested_if_else").is_some(), "Missing style::nested_if_else");
+        assert!(registry.get("style::camel_case").is_some(), "Missing style::camel_case");
+        assert!(registry.get("style::generic_return").is_some(), "Missing style::generic_return");
+
+        // Correctness lints (4)
+        assert!(registry.get("correctness::absurd_cast").is_some(), "Missing correctness::absurd_cast");
+        assert!(registry.get("correctness::dead_code").is_some(), "Missing correctness::dead_code");
+        assert!(registry.get("correctness::unreachable_code").is_some(), "Missing correctness::unreachable_code");
+        assert!(registry.get("correctness::always_true_condition").is_some(), "Missing correctness::always_true_condition");
+
+        // Complexity lints (1)
+        assert!(registry.get("complexity::deep_nesting").is_some(), "Missing complexity::deep_nesting");
+
+        // Perf lints (1)
+        assert!(registry.get("perf::needless_subshell").is_some(), "Missing perf::needless_subshell");
+
+        // Bash lints (1)
+        assert!(registry.get("bash::requires_bash_5").is_some(), "Missing bash::requires_bash_5");
+    }
+
+    #[test]
+    fn test_group_membership() {
+        let registry = LintRegistry::new();
+
+        // Style group should have 3 lints
+        let style_lints = registry.lints_in_group(LintGroup::Style);
+        assert_eq!(style_lints.len(), 3, "Style group should have 3 lints");
+
+        // Correctness group should have 4 lints
+        let correctness_lints = registry.lints_in_group(LintGroup::Correctness);
+        assert_eq!(correctness_lints.len(), 4, "Correctness group should have 4 lints");
+
+        // Complexity group should have 1 lint
+        let complexity_lints = registry.lints_in_group(LintGroup::Complexity);
+        assert_eq!(complexity_lints.len(), 1, "Complexity group should have 1 lint");
+
+        // Perf group should have 1 lint
+        let perf_lints = registry.lints_in_group(LintGroup::Perf);
+        assert_eq!(perf_lints.len(), 1, "Perf group should have 1 lint");
+
+        // Bash group should have 1 lint
+        let bash_lints = registry.lints_in_group(LintGroup::Bash);
+        assert_eq!(bash_lints.len(), 1, "Bash group should have 1 lint");
+    }
+
+    #[test]
+    fn test_default_levels() {
+        let registry = LintRegistry::new();
+
+        // Most lints default to Warn
+        assert_eq!(registry.default_level("style::nested_if_else"), Level::Warn);
+        assert_eq!(registry.default_level("style::camel_case"), Level::Warn);
+        assert_eq!(registry.default_level("correctness::absurd_cast"), Level::Warn);
+
+        // Complexity lints default to Allow
+        assert_eq!(registry.default_level("complexity::deep_nesting"), Level::Allow);
+
+        // Unknown lints default to Warn
+        assert_eq!(registry.default_level("unknown::lint"), Level::Warn);
+    }
 }
