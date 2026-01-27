@@ -231,6 +231,10 @@ To suppress this lint, add `#[allow(correctness::always_true_condition)]` to the
             r#"This lint detects code with deeply nested control structures that
 may be difficult to read and maintain.
 
+NOTE: This lint is currently non-functional because AST nodes don't expose
+position information. It will be enabled once AST types provide public
+position accessors.
+
 Consider refactoring deeply nested code into separate functions or
 using early returns to reduce nesting.
 
@@ -242,10 +246,12 @@ To suppress this lint, add `#[allow(complexity::deep_nesting)]` to the function.
         self.register(LintDefinition::new(
             NEEDLESS_SUBSHELL,
             LintGroup::Perf,
-            Level::Warn,
+            Level::Allow,  // Allow by default - not yet implemented
             "subshell is unnecessary and adds overhead",
             r#"This lint detects command substitutions or subshells that are
 created unnecessarily, adding process overhead.
+
+NOTE: This lint is not yet implemented. It is reserved for future use.
 
 Consider using variable assignments or built-in operations instead.
 
@@ -257,10 +263,12 @@ To suppress this lint, add `#[allow(perf::needless_subshell)]` to the function."
         self.register(LintDefinition::new(
             REQUIRES_BASH_5,
             LintGroup::Bash,
-            Level::Warn,
+            Level::Allow,  // Allow by default - not yet implemented
             "feature requires Bash 5.0 or later",
             r#"This lint detects usage of features that require Bash 5.0 or later,
 which may not be available on older systems.
+
+NOTE: This lint is not yet implemented. It is reserved for future use.
 
 Consider using alternative constructs for better compatibility, or
 ensure your target environment has Bash 5.0+.
@@ -479,11 +487,25 @@ mod tests {
             "style::generic_return should be Allow by default (opt-in)"
         );
 
-        // complexity::deep_nesting - off by default
+        // complexity::deep_nesting - off by default (also non-functional)
         assert_eq!(
             registry.default_level("complexity::deep_nesting"),
             Level::Allow,
             "complexity::deep_nesting should be Allow by default (opt-in)"
+        );
+
+        // perf::needless_subshell - off by default (not yet implemented)
+        assert_eq!(
+            registry.default_level("perf::needless_subshell"),
+            Level::Allow,
+            "perf::needless_subshell should be Allow by default (not implemented)"
+        );
+
+        // bash::requires_bash_5 - off by default (not yet implemented)
+        assert_eq!(
+            registry.default_level("bash::requires_bash_5"),
+            Level::Allow,
+            "bash::requires_bash_5 should be Allow by default (not implemented)"
         );
     }
 
@@ -498,8 +520,7 @@ mod tests {
         assert_eq!(registry.default_level("correctness::dead_code"), Level::Warn);
         assert_eq!(registry.default_level("correctness::unreachable_code"), Level::Warn);
         assert_eq!(registry.default_level("correctness::always_true_condition"), Level::Warn);
-        assert_eq!(registry.default_level("perf::needless_subshell"), Level::Warn);
-        assert_eq!(registry.default_level("bash::requires_bash_5"), Level::Warn);
+        // Note: needless_subshell and requires_bash_5 are now Allow (unimplemented)
     }
 
     #[test]

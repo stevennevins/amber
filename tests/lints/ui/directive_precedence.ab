@@ -1,0 +1,53 @@
+// Test file for directive precedence and edge cases
+// Tests that specific lints override group-level directives
+
+// Test 1: Specific lint allow should override group-level forbid
+// When group is forbidden but specific lint is allowed, the specific wins
+#[forbid(style)]
+#[allow(style::nested_if_else)]
+fun test_specific_overrides_group(x: Num): Null {
+    // This nested if-else should NOT trigger warning
+    // because specific lint allow overrides group forbid
+    if x > 5 {
+        echo("a")
+    } else {
+        if x > 3 {
+            echo("b")
+        }
+    }
+}
+
+// Test 2: Group allow should suppress all lints in group
+#[allow(style)]
+fun test_group_allows_all(x: Num): Null {
+    // camelCase variable - should NOT warn
+    let camelCaseVar = 1
+    // nested if-else - should NOT warn
+    if x > 5 {
+        echo("a")
+    } else {
+        if x > 3 {
+            echo("b")
+        }
+    }
+    echo("{camelCaseVar}")
+}
+
+// Test 3: No directives - should warn for all
+fun test_no_directives(x: Num): Null {
+    let camelCaseVar = 2
+    if x > 5 {
+        echo("a")
+    } else {
+        if x > 3 {
+            echo("b")
+        }
+    }
+    echo("{camelCaseVar}")
+}
+
+main {
+    test_specific_overrides_group(4)
+    test_group_allows_all(4)
+    test_no_directives(4)
+}
