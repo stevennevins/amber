@@ -1,5 +1,6 @@
 mod compiler;
 mod docs;
+mod lint;
 mod modules;
 mod rules;
 mod stdlib;
