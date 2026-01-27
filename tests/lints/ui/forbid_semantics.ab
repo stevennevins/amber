@@ -1,0 +1,60 @@
+// Test file for forbid semantics
+// This tests that #[forbid(...)] cannot be overridden by #[allow(...)]
+
+// Test 1: Forbid alone should emit warning
+#[forbid(style::nested_if_else)]
+fun test_forbid_alone(x: Num): Null {
+    if x > 5 {
+        echo("a")
+    } else {
+        if x > 3 {
+            echo("b")
+        }
+    }
+}
+
+// Test 2: Forbid followed by allow should NOT suppress the warning
+// The forbid should take precedence
+#[forbid(style::nested_if_else)]
+#[allow(style::nested_if_else)]
+fun test_forbid_then_allow(x: Num): Null {
+    if x > 5 {
+        echo("a")
+    } else {
+        if x > 3 {
+            echo("b")
+        }
+    }
+}
+
+// Test 3: Allow followed by forbid should emit warning (forbid wins)
+#[allow(style::nested_if_else)]
+#[forbid(style::nested_if_else)]
+fun test_allow_then_forbid(x: Num): Null {
+    if x > 5 {
+        echo("a")
+    } else {
+        if x > 3 {
+            echo("b")
+        }
+    }
+}
+
+// Test 4: Regular allow should work (baseline case)
+#[allow(style::nested_if_else)]
+fun test_allow_works(x: Num): Null {
+    if x > 5 {
+        echo("a")
+    } else {
+        if x > 3 {
+            echo("b")
+        }
+    }
+}
+
+main {
+    test_forbid_alone(4)
+    test_forbid_then_allow(4)
+    test_allow_then_forbid(4)
+    test_allow_works(4)
+}

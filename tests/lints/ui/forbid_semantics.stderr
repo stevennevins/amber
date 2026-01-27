@@ -1,0 +1,13 @@
+# Expected warnings for forbid semantics test
+# Tests that #[forbid(...)] cannot be overridden by #[allow(...)]
+
+# test_forbid_alone: should emit warning because forbid is active
+You should use if-chain instead of nested if else statements
+
+# test_forbid_then_allow: should STILL emit warning because forbid cannot be overridden
+# This is the key test - the allow should NOT suppress the forbid
+
+# test_allow_then_forbid: should emit warning because forbid wins regardless of order
+
+# test_allow_works: should NOT emit warning - verifies allow works in baseline case
+! test_allow_works

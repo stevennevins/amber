@@ -1,0 +1,42 @@
+// Test file for style::generic_return lint
+// This lint is OFF by default (opt-in) - must use #[warn(style::generic_return)] to enable
+// Tests that functions returning Generic type emit warnings when lint is enabled
+
+// This function enables the lint and doesn't specify a return type (returns Generic)
+// Should trigger the generic_return warning
+#[warn(style::generic_return)]
+fun test_with_warning() {
+    echo("no explicit return type, lint enabled")
+}
+
+// This function doesn't enable the lint - no warning expected
+fun test_without_lint() {
+    echo("lint not enabled, no warning")
+}
+
+// This function enables lint but specifies a return type - no warning expected
+#[warn(style::generic_return)]
+fun test_explicit_return(): Null {
+    echo("explicit null return")
+}
+
+// This function returns Text with lint enabled - no warning expected
+#[warn(style::generic_return)]
+fun test_text_return(): Text {
+    return "hello"
+}
+
+// Lint enabled then suppressed - no warning expected
+#[warn(style::generic_return)]
+#[allow(style::generic_return)]
+fun test_suppressed_after_warn() {
+    echo("suppressed")
+}
+
+main {
+    test_with_warning()
+    test_without_lint()
+    test_explicit_return()
+    test_text_return()
+    test_suppressed_after_warn()
+}

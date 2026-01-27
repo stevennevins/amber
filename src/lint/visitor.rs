@@ -39,10 +39,18 @@ fn walk_stmt_late<P: LateLintPass + ?Sized>(pass: &mut P, ctx: &mut LintContext,
                 let mut overrides = cc_flags_to_lint_overrides(&func.flags);
                 // Apply lint directives (canonical format including warn/deny/forbid)
                 // Validate and collect unknown lint IDs
+                // IMPORTANT: Respect forbid semantics - forbid cannot be overridden by allow/warn
                 let mut unknown_lints: Vec<String> = Vec::new();
                 for directive in &func.lint_directives {
                     let level = directive_level_to_lint_level(directive.level);
                     if ctx.is_valid_lint_id(&directive.lint_id) {
+                        // Respect forbid semantics: if existing level is Forbid, don't weaken it
+                        if let Some(existing_level) = overrides.get(&directive.lint_id) {
+                            if *existing_level == Level::Forbid && level != Level::Forbid {
+                                // Cannot weaken Forbid - skip this directive
+                                continue;
+                            }
+                        }
                         // Only add valid lint IDs to scope overrides
                         overrides.insert(directive.lint_id.clone(), level);
                     } else {

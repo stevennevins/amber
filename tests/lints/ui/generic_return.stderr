@@ -1,0 +1,15 @@
+# Expected warnings for generic_return lint test
+# This lint is opt-in (OFF by default) - must use #[warn(style::generic_return)] to enable
+
+# test_with_warning: should trigger warning (lint enabled, returns Generic)
+function `test_with_warning` returns a generic type
+
+# test_without_lint: should NOT trigger warning (lint not enabled)
+! test_without_lint
+
+# test_suppressed_after_warn: should NOT trigger warning (allow after warn)
+! test_suppressed_after_warn
+
+# Functions with explicit return types should NOT trigger warnings
+! test_explicit_return
+! test_text_return
