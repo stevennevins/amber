@@ -1,0 +1,50 @@
+// Test file for style::nested_if_else lint
+// This should trigger a warning about using if-chain instead of nested if-else
+
+fun test_nested_if() {
+    let x = 10
+    if x > 5 {
+        echo "greater than 5"
+    } else {
+        if x > 3 {
+            echo "between 3 and 5"
+        } else {
+            echo "3 or less"
+        }
+    }
+}
+
+// This version uses #[allow_nested_if_else] to suppress the warning
+#[allow_nested_if_else]
+fun test_nested_if_suppressed() {
+    let x = 10
+    if x > 5 {
+        echo "greater than 5"
+    } else {
+        if x > 3 {
+            echo "between 3 and 5"
+        }
+    }
+}
+
+// Proper if-chain usage (should not warn)
+fun test_if_chain() {
+    let x = 10
+    if {
+        x > 5 {
+            echo "greater than 5"
+        }
+        x > 3 {
+            echo "between 3 and 5"
+        }
+        else {
+            echo "3 or less"
+        }
+    }
+}
+
+main {
+    test_nested_if()
+    test_nested_if_suppressed()
+    test_if_chain()
+}

@@ -1,0 +1,290 @@
+//! Lint registry for managing lint definitions, groups, and passes.
+
+use std::collections::HashMap;
+use super::ids::{LintId, LintGroup, NESTED_IF_ELSE, CAMEL_CASE, ABSURD_CAST, DEAD_CODE};
+use super::levels::Level;
+
+/// A complete definition of a lint rule.
+#[derive(Debug, Clone)]
+pub struct LintDefinition {
+    /// The unique lint identifier.
+    pub id: LintId,
+    /// The group this lint belongs to.
+    pub group: LintGroup,
+    /// The default severity level.
+    pub default_level: Level,
+    /// A short summary of what the lint detects.
+    pub summary: &'static str,
+    /// A longer explanation for `--explain`.
+    pub explanation: &'static str,
+    /// Whether this lint has an automatic fix.
+    pub has_fix: bool,
+}
+
+impl LintDefinition {
+    pub const fn new(
+        id: LintId,
+        group: LintGroup,
+        default_level: Level,
+        summary: &'static str,
+        explanation: &'static str,
+        has_fix: bool,
+    ) -> Self {
+        Self {
+            id,
+            group,
+            default_level,
+            summary,
+            explanation,
+            has_fix,
+        }
+    }
+}
+
+/// The central registry of all lints.
+pub struct LintRegistry {
+    /// All lint definitions, keyed by their ID string.
+    lints: HashMap<&'static str, LintDefinition>,
+    /// Group memberships.
+    groups: HashMap<LintGroup, Vec<&'static str>>,
+    /// Legacy flag name mappings to lint IDs.
+    legacy_aliases: HashMap<&'static str, &'static str>,
+}
+
+impl LintRegistry {
+    /// Creates a new registry with all built-in lints.
+    pub fn new() -> Self {
+        let mut registry = Self {
+            lints: HashMap::new(),
+            groups: HashMap::new(),
+            legacy_aliases: HashMap::new(),
+        };
+
+        // Register built-in lints
+        registry.register_builtin_lints();
+
+        // Register legacy aliases for backward compatibility
+        registry.register_legacy_aliases();
+
+        registry
+    }
+
+    fn register_builtin_lints(&mut self) {
+        // Style lints
+        self.register(LintDefinition::new(
+            NESTED_IF_ELSE,
+            LintGroup::Style,
+            Level::Warn,
+            "nested if-else should use if-chain instead",
+            r#"This lint detects nested if-else statements that could be rewritten using
+Amber's if-chain syntax for better readability.
+
+Example of code that triggers this lint:
+```
+if cond1 {
+    // ...
+} else {
+    if cond2 {
+        // ...
+    }
+}
+```
+
+Prefer using if-chain:
+```
+if cond1 {
+    // ...
+} else if cond2 {
+    // ...
+}
+```
+
+To suppress this lint, add `#[allow(style::nested_if_else)]` to the function."#,
+            false,
+        ));
+
+        self.register(LintDefinition::new(
+            CAMEL_CASE,
+            LintGroup::Style,
+            Level::Warn,
+            "variable names should use snake_case instead of camelCase",
+            r#"This lint detects variable names that use camelCase instead of the
+conventional snake_case naming style in Amber.
+
+Example of code that triggers this lint:
+```
+let myVariable = 42
+```
+
+Prefer:
+```
+let my_variable = 42
+```
+
+To suppress this lint, add `#[allow(style::camel_case)]` to the function."#,
+            false,
+        ));
+
+        // Correctness lints
+        self.register(LintDefinition::new(
+            ABSURD_CAST,
+            LintGroup::Correctness,
+            Level::Warn,
+            "casting between incompatible types may cause unexpected behavior",
+            r#"This lint warns about type casts that may not make sense or could lead
+to unexpected runtime behavior.
+
+Example of code that triggers this lint:
+```
+let x = "hello" as Num  // String to number cast
+```
+
+Consider whether the cast is actually needed, or if there's a better way
+to handle the type conversion.
+
+To suppress this lint, add `#[allow(correctness::absurd_cast)]` to the function."#,
+            false,
+        ));
+
+        self.register(LintDefinition::new(
+            DEAD_CODE,
+            LintGroup::Correctness,
+            Level::Warn,
+            "code that will never be executed",
+            r#"This lint detects code branches that will never execute due to
+constant conditions.
+
+Example of code that triggers this lint:
+```
+if false {
+    echo "This will never run"
+}
+```
+
+To suppress this lint, add `#[allow(correctness::dead_code)]` to the function."#,
+            false,
+        ));
+    }
+
+    fn register_legacy_aliases(&mut self) {
+        // Map legacy #[allow_*] flags to new lint IDs
+        self.legacy_aliases.insert("allow_nested_if_else", "style::nested_if_else");
+        self.legacy_aliases.insert("allow_camel_case", "style::camel_case");
+        self.legacy_aliases.insert("allow_absurd_cast", "correctness::absurd_cast");
+        self.legacy_aliases.insert("allow_dead_code", "correctness::dead_code");
+    }
+
+    /// Registers a lint definition.
+    pub fn register(&mut self, def: LintDefinition) {
+        let id_str = def.id.as_str();
+        let group = def.group;
+
+        self.lints.insert(id_str, def);
+
+        self.groups
+            .entry(group)
+            .or_insert_with(Vec::new)
+            .push(id_str);
+    }
+
+    /// Looks up a lint by its ID.
+    pub fn get(&self, id: &str) -> Option<&LintDefinition> {
+        self.lints.get(id)
+    }
+
+    /// Looks up a lint ID by a legacy flag name.
+    pub fn resolve_legacy_alias(&self, flag_name: &str) -> Option<&'static str> {
+        self.legacy_aliases.get(flag_name).copied()
+    }
+
+    /// Returns all lints in a group.
+    pub fn lints_in_group(&self, group: LintGroup) -> Vec<&LintDefinition> {
+        self.groups
+            .get(&group)
+            .map(|ids| {
+                ids.iter()
+                    .filter_map(|id| self.lints.get(id))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// Returns all registered lints.
+    pub fn all_lints(&self) -> impl Iterator<Item = &LintDefinition> {
+        self.lints.values()
+    }
+
+    /// Returns the number of registered lints.
+    pub fn len(&self) -> usize {
+        self.lints.len()
+    }
+
+    /// Returns true if no lints are registered.
+    pub fn is_empty(&self) -> bool {
+        self.lints.is_empty()
+    }
+
+    /// Returns the default level for a lint.
+    pub fn default_level(&self, id: &str) -> Level {
+        self.lints
+            .get(id)
+            .map(|def| def.default_level)
+            .unwrap_or(Level::Warn)
+    }
+
+    /// Returns the default level for a lint group.
+    pub fn default_group_level(&self, group: LintGroup) -> Level {
+        match group {
+            LintGroup::Correctness => Level::Warn,
+            LintGroup::Style => Level::Warn,
+            LintGroup::Complexity => Level::Allow,
+            LintGroup::Perf => Level::Warn,
+            LintGroup::Bash => Level::Warn,
+            LintGroup::Security => Level::Warn,
+            LintGroup::Pedantic => Level::Allow,
+            LintGroup::Nursery => Level::Allow,
+        }
+    }
+}
+
+impl Default for LintRegistry {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Global registry instance.
+static REGISTRY: std::sync::OnceLock<LintRegistry> = std::sync::OnceLock::new();
+
+/// Returns the global lint registry.
+pub fn global_registry() -> &'static LintRegistry {
+    REGISTRY.get_or_init(LintRegistry::new)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_registry_has_builtin_lints() {
+        let registry = LintRegistry::new();
+        assert!(registry.get("style::nested_if_else").is_some());
+        assert!(registry.get("correctness::absurd_cast").is_some());
+    }
+
+    #[test]
+    fn test_legacy_alias_resolution() {
+        let registry = LintRegistry::new();
+        assert_eq!(
+            registry.resolve_legacy_alias("allow_nested_if_else"),
+            Some("style::nested_if_else")
+        );
+    }
+
+    #[test]
+    fn test_group_lints() {
+        let registry = LintRegistry::new();
+        let style_lints = registry.lints_in_group(LintGroup::Style);
+        assert!(!style_lints.is_empty());
+    }
+}

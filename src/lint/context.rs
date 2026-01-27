@@ -1,0 +1,389 @@
+//! Lint context providing access to source, types, and diagnostics emission.
+
+use std::collections::{HashMap, HashSet};
+use heraclitus_compiler::prelude::PositionInfo;
+use crate::modules::types::Type;
+use crate::utils::ParserMetadata;
+use super::diag::{LintDiagnostic, Suggestion};
+use super::ids::{LintId, LintGroup};
+use super::levels::{Level, LevelSource, ResolvedLevel};
+use super::registry::{global_registry, LintRegistry};
+
+/// Configuration for a lint run.
+#[derive(Debug, Clone)]
+pub struct LintConfig {
+    /// Per-lint level overrides.
+    lint_levels: HashMap<String, ResolvedLevel>,
+    /// Per-group level overrides.
+    group_levels: HashMap<LintGroup, ResolvedLevel>,
+    /// Global default level (if set).
+    default_level: Option<Level>,
+    /// Whether to enable fix mode.
+    pub fix_mode: bool,
+    /// Lints that are explicitly enabled.
+    enabled_lints: HashSet<String>,
+    /// Lints that are explicitly disabled.
+    disabled_lints: HashSet<String>,
+}
+
+impl LintConfig {
+    pub fn new() -> Self {
+        Self {
+            lint_levels: HashMap::new(),
+            group_levels: HashMap::new(),
+            default_level: None,
+            fix_mode: false,
+            enabled_lints: HashSet::new(),
+            disabled_lints: HashSet::new(),
+        }
+    }
+
+    /// Sets the level for a specific lint.
+    pub fn set_lint_level(&mut self, lint_id: &str, level: Level, source: LevelSource) {
+        self.lint_levels.insert(lint_id.to_string(), ResolvedLevel::new(level, source));
+    }
+
+    /// Sets the level for an entire group.
+    pub fn set_group_level(&mut self, group: LintGroup, level: Level, source: LevelSource) {
+        self.group_levels.insert(group, ResolvedLevel::new(level, source));
+    }
+
+    /// Sets the global default level.
+    pub fn set_default_level(&mut self, level: Level) {
+        self.default_level = Some(level);
+    }
+
+    /// Resolves the effective level for a lint.
+    pub fn resolve_level(&self, lint_id: &str, registry: &LintRegistry) -> Level {
+        // Check for explicit lint-level override
+        if let Some(resolved) = self.lint_levels.get(lint_id) {
+            return resolved.level;
+        }
+
+        // Check for group-level override
+        if let Some(def) = registry.get(lint_id) {
+            if let Some(resolved) = self.group_levels.get(&def.group) {
+                return resolved.level;
+            }
+        }
+
+        // Check for global default
+        if let Some(level) = self.default_level {
+            return level;
+        }
+
+        // Fall back to lint's default level
+        registry.default_level(lint_id)
+    }
+
+    /// Checks if a lint should be run.
+    pub fn is_lint_enabled(&self, lint_id: &str, registry: &LintRegistry) -> bool {
+        let level = self.resolve_level(lint_id, registry);
+        level.is_active()
+    }
+}
+
+impl Default for LintConfig {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Context for running lint passes.
+pub struct LintContext<'a> {
+    /// Reference to parser metadata for source access.
+    meta: &'a ParserMetadata,
+    /// The lint configuration.
+    config: &'a LintConfig,
+    /// The lint registry.
+    registry: &'a LintRegistry,
+    /// Accumulated diagnostics.
+    diagnostics: Vec<LintDiagnostic>,
+    /// Current scope's lint level overrides (from attributes).
+    scope_levels: Vec<HashMap<String, Level>>,
+    /// Suppressed lints for current scope.
+    suppressed: HashSet<String>,
+}
+
+impl<'a> LintContext<'a> {
+    pub fn new(meta: &'a ParserMetadata, config: &'a LintConfig, registry: &'a LintRegistry) -> Self {
+        Self {
+            meta,
+            config,
+            registry,
+            diagnostics: Vec::new(),
+            scope_levels: Vec::new(),
+            suppressed: HashSet::new(),
+        }
+    }
+
+    /// Returns a reference to the parser metadata.
+    pub fn meta(&self) -> &ParserMetadata {
+        self.meta
+    }
+
+    /// Returns the lint registry.
+    pub fn registry(&self) -> &LintRegistry {
+        self.registry
+    }
+
+    /// Pushes a new scope with optional lint level overrides.
+    pub fn push_scope(&mut self, overrides: HashMap<String, Level>) {
+        self.scope_levels.push(overrides);
+    }
+
+    /// Pops the current scope.
+    pub fn pop_scope(&mut self) {
+        self.scope_levels.pop();
+    }
+
+    /// Adds a lint suppression for the current scope.
+    pub fn suppress_lint(&mut self, lint_id: &str) {
+        self.suppressed.insert(lint_id.to_string());
+    }
+
+    /// Clears suppressions (called when exiting a scope).
+    pub fn clear_suppressions(&mut self) {
+        self.suppressed.clear();
+    }
+
+    /// Checks if a lint is suppressed in the current scope.
+    pub fn is_suppressed(&self, lint_id: &str) -> bool {
+        if self.suppressed.contains(lint_id) {
+            return true;
+        }
+
+        // Check scope overrides
+        for scope in self.scope_levels.iter().rev() {
+            if let Some(Level::Allow) = scope.get(lint_id) {
+                return true;
+            }
+        }
+
+        false
+    }
+
+    /// Resolves the effective level for a lint in the current context.
+    pub fn effective_level(&self, lint_id: &str) -> Level {
+        // Check scope-level overrides first
+        for scope in self.scope_levels.iter().rev() {
+            if let Some(level) = scope.get(lint_id) {
+                return *level;
+            }
+        }
+
+        // Fall back to config
+        self.config.resolve_level(lint_id, self.registry)
+    }
+
+    /// Checks if a lint should be emitted.
+    pub fn should_emit(&self, lint_id: &str) -> bool {
+        if self.is_suppressed(lint_id) {
+            return false;
+        }
+        self.effective_level(lint_id).is_active()
+    }
+
+    /// Emits a lint diagnostic.
+    pub fn emit(&mut self, diagnostic: LintDiagnostic) {
+        let lint_id = diagnostic.id.as_str();
+
+        if !self.should_emit(lint_id) {
+            return;
+        }
+
+        self.diagnostics.push(diagnostic);
+    }
+
+    /// Emits a lint with the given parameters.
+    pub fn emit_lint(
+        &mut self,
+        id: LintId,
+        span: PositionInfo,
+        message: impl Into<String>,
+    ) {
+        let level = self.effective_level(id.as_str());
+        if !level.is_active() || self.is_suppressed(id.as_str()) {
+            return;
+        }
+
+        let diagnostic = LintDiagnostic::new(id, level, span, message);
+        self.diagnostics.push(diagnostic);
+    }
+
+    /// Emits a lint with help text.
+    pub fn emit_lint_with_help(
+        &mut self,
+        id: LintId,
+        span: PositionInfo,
+        message: impl Into<String>,
+        help: impl Into<String>,
+    ) {
+        let level = self.effective_level(id.as_str());
+        if !level.is_active() || self.is_suppressed(id.as_str()) {
+            return;
+        }
+
+        let diagnostic = LintDiagnostic::new(id, level, span, message).with_help(help);
+        self.diagnostics.push(diagnostic);
+    }
+
+    /// Emits a lint with a suggestion.
+    pub fn emit_lint_with_suggestion(
+        &mut self,
+        id: LintId,
+        span: PositionInfo,
+        message: impl Into<String>,
+        suggestion: Suggestion,
+    ) {
+        let level = self.effective_level(id.as_str());
+        if !level.is_active() || self.is_suppressed(id.as_str()) {
+            return;
+        }
+
+        let diagnostic = LintDiagnostic::new(id, level, span, message).with_suggestion(suggestion);
+        self.diagnostics.push(diagnostic);
+    }
+
+    /// Consumes the context and returns all collected diagnostics.
+    pub fn into_diagnostics(self) -> Vec<LintDiagnostic> {
+        self.diagnostics
+    }
+
+    /// Returns a reference to collected diagnostics.
+    pub fn diagnostics(&self) -> &[LintDiagnostic] {
+        &self.diagnostics
+    }
+
+    /// Returns true if any errors were emitted.
+    pub fn has_errors(&self) -> bool {
+        self.diagnostics.iter().any(|d| d.level.is_error())
+    }
+
+    /// Returns true if any diagnostics were emitted.
+    pub fn has_diagnostics(&self) -> bool {
+        !self.diagnostics.is_empty()
+    }
+
+    // ========================================================================
+    // Type Information Access
+    // ========================================================================
+
+    /// Gets the type of a variable by name.
+    pub fn get_var_type(&self, name: &str) -> Option<Type> {
+        self.meta.get_var(name).map(|v| v.kind.clone())
+    }
+
+    /// Checks if a variable exists in the current scope.
+    pub fn var_exists(&self, name: &str) -> bool {
+        self.meta.get_var(name).is_some()
+    }
+}
+
+/// Options for running lints.
+#[derive(Debug, Clone, Default)]
+pub struct LintRunOptions {
+    /// The lint configuration.
+    pub config: LintConfig,
+    /// Whether to run early (AST) lints.
+    pub run_early_lints: bool,
+    /// Whether to run late (typed) lints.
+    pub run_late_lints: bool,
+    /// Whether to run bash/IR lints.
+    pub run_bash_lints: bool,
+}
+
+impl LintRunOptions {
+    pub fn new() -> Self {
+        Self {
+            config: LintConfig::new(),
+            run_early_lints: true,
+            run_late_lints: true,
+            run_bash_lints: false,
+        }
+    }
+
+    /// Creates options for running only late lints (default for `check`).
+    pub fn late_only() -> Self {
+        Self {
+            run_early_lints: false,
+            run_late_lints: true,
+            run_bash_lints: false,
+            ..Default::default()
+        }
+    }
+
+    /// Creates options for running all lints.
+    pub fn all() -> Self {
+        Self {
+            run_early_lints: true,
+            run_late_lints: true,
+            run_bash_lints: true,
+            ..Default::default()
+        }
+    }
+}
+
+/// Result of a lint run.
+#[derive(Debug)]
+pub struct LintRunResult {
+    /// All collected diagnostics.
+    pub diagnostics: Vec<LintDiagnostic>,
+    /// Whether any errors were found.
+    pub has_errors: bool,
+    /// Statistics about the run.
+    pub stats: LintRunStats,
+}
+
+impl LintRunResult {
+    pub fn new(diagnostics: Vec<LintDiagnostic>) -> Self {
+        let has_errors = diagnostics.iter().any(|d| d.level.is_error());
+        Self {
+            diagnostics,
+            has_errors,
+            stats: LintRunStats::default(),
+        }
+    }
+}
+
+/// Statistics from a lint run.
+#[derive(Debug, Default)]
+pub struct LintRunStats {
+    /// Number of lints checked.
+    pub lints_checked: usize,
+    /// Number of files checked.
+    pub files_checked: usize,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_lint_config_level_resolution() {
+        let mut config = LintConfig::new();
+        let registry = global_registry();
+
+        // Default level should come from registry
+        let level = config.resolve_level("style::nested_if_else", registry);
+        assert_eq!(level, Level::Warn);
+
+        // Explicit override should take precedence
+        config.set_lint_level("style::nested_if_else", Level::Deny, LevelSource::CommandLine);
+        let level = config.resolve_level("style::nested_if_else", registry);
+        assert_eq!(level, Level::Deny);
+    }
+
+    #[test]
+    fn test_lint_config_group_override() {
+        let mut config = LintConfig::new();
+        let registry = global_registry();
+
+        // Set group-level override
+        config.set_group_level(LintGroup::Style, Level::Allow, LevelSource::Config);
+
+        // All style lints should now be allowed
+        let level = config.resolve_level("style::nested_if_else", registry);
+        assert_eq!(level, Level::Allow);
+    }
+}

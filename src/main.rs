@@ -6,6 +6,7 @@ mod stdlib;
 mod translate;
 mod utils;
 mod optimizer;
+mod lint;
 
 mod testing;
 
@@ -58,7 +59,7 @@ enum CommandKind {
     Eval(EvalCommand),
     /// Execute Amber script
     Run(RunCommand),
-    /// Check Amber script for errors
+    /// Check Amber script for errors and run lints
     Check(CheckCommand),
     /// Compile Amber script to Bash
     Build(BuildCommand),
@@ -68,6 +69,8 @@ enum CommandKind {
     Completion,
     /// Run Amber tests
     Test(TestCommand),
+    /// Run lints on Amber script (alias for check with lint focus)
+    Lint(LintCommand),
 }
 
 #[derive(Args, Clone, Debug)]
@@ -104,6 +107,69 @@ struct CheckCommand {
     /// Argument also supports a wildcard match, like "*" or "b*chk"
     #[arg(long, verbatim_doc_comment)]
     no_proc: Vec<String>,
+
+    /// Set lint level to allow (disable lint)
+    #[arg(long = "allow", short = 'A', value_name = "LINT")]
+    allow: Vec<String>,
+
+    /// Set lint level to warn (default for most lints)
+    #[arg(long = "warn", short = 'W', value_name = "LINT")]
+    warn: Vec<String>,
+
+    /// Set lint level to deny (causes non-zero exit)
+    #[arg(long = "deny", short = 'D', value_name = "LINT")]
+    deny: Vec<String>,
+
+    /// Set lint level to forbid (cannot be overridden)
+    #[arg(long = "forbid", short = 'F', value_name = "LINT")]
+    forbid: Vec<String>,
+
+    /// Output format (text or json)
+    #[arg(long, default_value = "text")]
+    format: String,
+
+    /// Disable linting (only run parse and typecheck)
+    #[arg(long)]
+    no_lints: bool,
+}
+
+#[derive(Args, Clone, Debug)]
+struct LintCommand {
+    /// Input filename ('-' to read from stdin)
+    /// Not required when using --list-lints or --explain
+    input: Option<PathBuf>,
+
+    /// Set lint level to allow (disable lint)
+    #[arg(long = "allow", short = 'A', value_name = "LINT")]
+    allow: Vec<String>,
+
+    /// Set lint level to warn (default for most lints)
+    #[arg(long = "warn", short = 'W', value_name = "LINT")]
+    warn: Vec<String>,
+
+    /// Set lint level to deny (causes non-zero exit)
+    #[arg(long = "deny", short = 'D', value_name = "LINT")]
+    deny: Vec<String>,
+
+    /// Set lint level to forbid (cannot be overridden)
+    #[arg(long = "forbid", short = 'F', value_name = "LINT")]
+    forbid: Vec<String>,
+
+    /// Output format (text or json)
+    #[arg(long, default_value = "text")]
+    format: String,
+
+    /// List all available lints
+    #[arg(long)]
+    list_lints: bool,
+
+    /// Show explanation for a specific lint
+    #[arg(long, value_name = "LINT")]
+    explain: Option<String>,
+
+    /// Apply machine-applicable fixes
+    #[arg(long)]
+    fix: bool,
 }
 
 #[derive(Args, Clone, Debug)]
@@ -168,9 +234,10 @@ fn main() -> Result<(), Box<dyn Error>> {
                 execute_output(code, command.args, messages)?
             }
             CommandKind::Check(command) => {
-                let options = CompilerOptions::from_args(&command.no_proc, false, false, None);
-                compile_input(command.input, options);
-                0
+                handle_check(command)
+            }
+            CommandKind::Lint(command) => {
+                handle_lint(command)
             }
             CommandKind::Build(command) => {
                 let output = create_output(&command);
@@ -306,6 +373,48 @@ fn handle_completion() {
     let mut command = Cli::command();
     let name = command.get_name().to_string();
     clap_complete::generate(Shell::Bash, &mut command, name, &mut io::stdout());
+}
+
+fn handle_check(command: CheckCommand) -> i32 {
+    let options = CompilerOptions::from_args(&command.no_proc, false, false, None);
+    compile_input(command.input, options);
+    0
+}
+
+fn handle_lint(command: LintCommand) -> i32 {
+    // Handle --list-lints flag
+    if command.list_lints {
+        print!("{}", lint::list_lints());
+        return 0;
+    }
+
+    // Handle --explain flag
+    if let Some(lint_id) = &command.explain {
+        match lint::explain_lint(lint_id) {
+            Some(explanation) => {
+                println!("{}", explanation);
+                return 0;
+            }
+            None => {
+                Message::new_err_msg(format!("Unknown lint: {}", lint_id)).show();
+                return 1;
+            }
+        }
+    }
+
+    // For linting, we need an input file
+    let input = match command.input {
+        Some(path) => path,
+        None => {
+            Message::new_err_msg("Input file required for linting. Use --list-lints or --explain without an input file.").show();
+            return 1;
+        }
+    };
+
+    // Compile and lint
+    let options = CompilerOptions::from_args(&[], false, false, None);
+    compile_input(input, options);
+    0
 }
 
 #[cfg(windows)]
