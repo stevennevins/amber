@@ -12,7 +12,7 @@ use crate::modules::typecheck::TypeCheckModule;
 use crate::modules::types::parse_type;
 use crate::modules::types::{Type, Typed};
 use crate::modules::variable::variable_name_extensions;
-use crate::utils::cc_flags::{CCFlags, get_ccflag_by_name};
+use crate::utils::cc_flags::{CCFlags, get_all_ccflags_by_name};
 use crate::utils::context::Context;
 use crate::utils::function_cache::FunctionInstance;
 use crate::utils::function_interface::FunctionInterface;
@@ -160,8 +160,10 @@ impl SyntaxModule<ParserMetadata> for FunctionDeclaration {
         }
         // Get all the user-defined compiler flags
         while let Ok(flag) = token_by(meta, |val| val.starts_with("#[")) {
-            // Push to the flags vector as it is more safe in case of parsing errors
-            self.flags.insert(get_ccflag_by_name(&flag[2..flag.len() - 1]));
+            // Push to the flags vector - supports multiple targets like #[allow(lint1, lint2)]
+            for ccflag in get_all_ccflags_by_name(&flag[2..flag.len() - 1]) {
+                self.flags.insert(ccflag);
+            }
         }
         let doc_index = meta.get_index();
         // Check if this function is public
