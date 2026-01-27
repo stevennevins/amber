@@ -232,6 +232,7 @@ fn lint_id_to_ccflag(lint_id: &str) -> CCFlags {
         // Correctness lints
         "correctness::absurd_cast" => CCFlags::AllowAbsurdCast,
         "correctness::dead_code" => CCFlags::AllowDeadCode,
+        "correctness::always_true_condition" => CCFlags::AllowDeadCode, // shares flag with dead_code
         "correctness::unreachable_code" => CCFlags::AllowUnreachableCode,
         // Complexity lints
         "complexity::deep_nesting" => CCFlags::AllowDeepNesting,

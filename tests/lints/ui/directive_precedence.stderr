@@ -1,7 +1,7 @@
 # Expected warnings for directive precedence test
 
-# test_specific_overrides_group: should STILL warn because forbid(style) cannot be weakened
-# Group-level forbid takes precedence over specific lint allow
+# test_forbid_cannot_be_weakened: should warn because forbid(style) cannot be weakened
+# FORBID SEMANTICS: forbid cannot be weakened to allow by any source
 You should use if-chain instead of nested if else statements
 
 # test_group_allows_all: should NOT trigger any warnings

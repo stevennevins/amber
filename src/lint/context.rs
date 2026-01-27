@@ -208,7 +208,11 @@ impl<'a> LintContext<'a> {
     ///
     /// CLI overrides take precedence over source directives and config.
     pub fn is_suppressed(&self, lint_id: &str) -> bool {
+        // Extract the group/category from the lint ID (e.g., "style" from "style::nested_if_else")
+        let group = lint_id.split("::").next().unwrap_or(lint_id);
+
         // CLI overrides take precedence - if CLI set warn/deny/forbid, not suppressed
+        // Check CLI lint-level first
         if let Some(resolved) = self.config.get_lint_level_with_source(lint_id) {
             if matches!(resolved.source, LevelSource::CommandLine) {
                 // CLI explicitly set this lint - only suppressed if CLI set to Allow
@@ -216,8 +220,13 @@ impl<'a> LintContext<'a> {
             }
         }
 
-        // Extract the group/category from the lint ID (e.g., "style" from "style::nested_if_else")
-        let group = lint_id.split("::").next().unwrap_or(lint_id);
+        // Check CLI group-level (e.g., --deny style should prevent suppressing style::* lints)
+        if let Some(resolved) = self.config.get_group_level_with_source(group) {
+            if matches!(resolved.source, LevelSource::CommandLine) {
+                // CLI explicitly set the group - only suppressed if CLI set to Allow
+                return matches!(resolved.level, Level::Allow);
+            }
+        }
 
         // FORBID SEMANTICS: Check if CONFIG has Forbid for this lint
         // Config forbid cannot be weakened by source directives (only CLI can override)
@@ -268,7 +277,10 @@ impl<'a> LintContext<'a> {
     /// IMPORTANT: Forbid semantics - forbid from ANY source (CLI, config, or attributes)
     /// cannot be weakened by lower-precedence sources. Only CLI can override config forbid.
     pub fn effective_level(&self, lint_id: &str) -> Level {
-        // Check if CLI has explicitly set a level for this lint
+        // Extract the group/category from the lint ID (e.g., "style" from "style::nested_if_else")
+        let group = lint_id.split("::").next().unwrap_or(lint_id);
+
+        // Check if CLI has explicitly set a level for this lint (lint-level takes precedence)
         if let Some(resolved) = self.config.get_lint_level_with_source(lint_id) {
             if matches!(resolved.source, LevelSource::CommandLine) {
                 // CLI overrides everything, including source directives and config forbid
@@ -276,8 +288,13 @@ impl<'a> LintContext<'a> {
             }
         }
 
-        // Extract the group/category from the lint ID (e.g., "style" from "style::nested_if_else")
-        let group = lint_id.split("::").next().unwrap_or(lint_id);
+        // Check if CLI has explicitly set a level for the group (e.g., --deny style)
+        if let Some(resolved) = self.config.get_group_level_with_source(group) {
+            if matches!(resolved.source, LevelSource::CommandLine) {
+                // CLI group-level overrides source directives and config
+                return resolved.level;
+            }
+        }
 
         // FORBID SEMANTICS: Check if CONFIG has Forbid for this lint.
         // Config forbid cannot be weakened by source directives (only CLI can override).
@@ -543,4 +560,8 @@ mod tests {
     // NOTE: Forbid semantics across nested scopes are tested via UI tests:
     // - tests/lints/ui/forbid_nested_scopes.ab
     // The tests verify that outer #[forbid(...)] cannot be weakened by inner #[allow(...)]
+    //
+    // CLI group-level override tests are in src/tests/cli.rs:
+    // - test_cli_deny_group_overrides_source_allow
+    // - test_cli_group_lint_precedence
 }

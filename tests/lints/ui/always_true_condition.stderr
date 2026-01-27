@@ -1,0 +1,14 @@
+# Expected warnings for always_true_condition lint test
+
+# Positive cases - these SHOULD trigger warnings
+# test_always_true_with_else: else block is dead (condition always true)
+Condition is always true, 'else' block will never execute
+
+# test_always_false: if block is dead (condition always false)
+Condition is always false, 'if' block will never execute
+
+# test_suppressed: should NOT produce warning (suppressed via directive)
+! test_suppressed(): Null
+
+# test_no_warning: should NOT produce warning (condition not constant)
+! test_no_warning(x: Bool)

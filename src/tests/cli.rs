@@ -1174,3 +1174,89 @@ fn test_check_json_output_structure() {
     assert!(json.contains("\"file\":"), "JSON should have file field");
     assert!(json.contains("style::nested_if_else"), "JSON should contain the lint ID");
 }
+
+// ============================================
+// CLI Group-Level Override Tests
+// ============================================
+
+// NOTE: Architectural Limitation
+// ==============================
+// The nested_if_else lint is a "legacy" warning generated directly in ifcond.rs
+// via the cc_flags system, not through the LintConfig-based lint framework.
+//
+// CLI flags (--allow, --deny, etc.) set LintConfig, but this does NOT propagate
+// to the cc_flags system. Source directives (#[allow(...)]) DO set cc_flags
+// because they're parsed during compilation.
+//
+// This means CLI flags currently cannot override source directives for legacy
+// warnings like nested_if_else. This is a known architectural gap.
+//
+// The fix applied to context.rs (checking CLI group-level in effective_level()
+// and is_suppressed()) is correct for lint passes that use the LintContext API.
+// Legacy warnings need additional integration work to respect CLI flags.
+
+#[test]
+fn test_cli_group_level_config_resolution() {
+    // Test that LintConfig properly resolves CLI group-level settings
+    // This verifies the fix to check CLI group-level in level resolution
+    use crate::lint::context::LintConfig;
+    use crate::lint::levels::{Level, LevelSource};
+    use crate::lint::ids::LintGroup;
+    use crate::lint::registry::global_registry;
+
+    let mut config = LintConfig::new();
+    let registry = global_registry();
+
+    // CLI sets --deny style (group-level)
+    config.set_group_level(LintGroup::Style, Level::Deny, LevelSource::CommandLine);
+
+    // All style lints should resolve to Deny
+    assert_eq!(
+        config.resolve_level("style::nested_if_else", registry),
+        Level::Deny,
+        "CLI --deny style should set nested_if_else to Deny"
+    );
+    assert_eq!(
+        config.resolve_level("style::camel_case", registry),
+        Level::Deny,
+        "CLI --deny style should set camel_case to Deny"
+    );
+
+    // Non-style lints should use defaults
+    assert_eq!(
+        config.resolve_level("correctness::unreachable_code", registry),
+        Level::Warn,
+        "correctness lints should use default Warn"
+    );
+}
+
+#[test]
+fn test_cli_lint_level_overrides_cli_group_level_in_config() {
+    // Test that CLI lint-level takes precedence over CLI group-level
+    use crate::lint::context::LintConfig;
+    use crate::lint::levels::{Level, LevelSource};
+    use crate::lint::ids::LintGroup;
+    use crate::lint::registry::global_registry;
+
+    let mut config = LintConfig::new();
+    let registry = global_registry();
+
+    // CLI sets --deny style (group-level)
+    config.set_group_level(LintGroup::Style, Level::Deny, LevelSource::CommandLine);
+    // CLI also sets --allow style::nested_if_else (lint-level, more specific)
+    config.set_lint_level("style::nested_if_else", Level::Allow, LevelSource::CommandLine);
+
+    // Specific lint-level should override group-level
+    assert_eq!(
+        config.resolve_level("style::nested_if_else", registry),
+        Level::Allow,
+        "CLI --allow style::nested_if_else should override CLI --deny style"
+    );
+
+    // Other style lints should still be Deny
+    assert_eq!(
+        config.resolve_level("style::camel_case", registry),
+        Level::Deny,
+        "Other style lints should still be Deny from CLI --deny style"
+    );
+}

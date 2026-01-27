@@ -1,0 +1,60 @@
+// Test file for correctness::always_true_condition lint
+// This tests that constant conditions trigger warnings and can be suppressed
+
+// NOTE: The always_true_condition lint is closely related to dead_code.
+// Both are triggered by the same compiler analysis in IfCondition.
+// The dead_code lint warns about the dead branch.
+// This test verifies the suppression syntax works correctly.
+
+// This function should trigger the warning (condition always true)
+fun test_always_true_with_else(): Null {
+    if true {
+        echo("always runs")
+    } else {
+        echo("never runs")
+    }
+}
+
+// This function should trigger the warning (condition always false)
+fun test_always_false(): Null {
+    if false {
+        echo("never runs")
+    } else {
+        echo("always runs")
+    }
+}
+
+// This version uses #[allow(correctness::always_true_condition)] to suppress
+#[allow(correctness::always_true_condition)]
+fun test_suppressed(): Null {
+    if true {
+        echo("always runs - but warning suppressed")
+    } else {
+        echo("never runs - but warning suppressed")
+    }
+}
+
+// This function should NOT trigger warning (condition is not constant)
+fun test_no_warning(x: Bool): Null {
+    if x {
+        echo("maybe runs")
+    } else {
+        echo("maybe runs")
+    }
+}
+
+// Test with comparison that is always true
+fun test_comparison_always_true(): Null {
+    let x = 5
+    if 1 > 0 {
+        echo("1 is greater than 0")
+    }
+}
+
+main {
+    test_always_true_with_else()
+    test_always_false()
+    test_suppressed()
+    test_no_warning(true)
+    test_comparison_always_true()
+}

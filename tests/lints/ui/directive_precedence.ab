@@ -1,13 +1,14 @@
 // Test file for directive precedence and edge cases
-// Tests that specific lints override group-level directives
+// Tests forbid semantics and group-level directive behavior
 
-// Test 1: Specific lint allow should override group-level forbid
-// When group is forbidden but specific lint is allowed, the specific wins
+// Test 1: Forbid cannot be weakened by specific lint allow
+// FORBID SEMANTICS: #[forbid(style)] cannot be weakened by #[allow(style::nested_if_else)]
 #[forbid(style)]
 #[allow(style::nested_if_else)]
-fun test_specific_overrides_group(x: Num): Null {
-    // This nested if-else should NOT trigger warning
-    // because specific lint allow overrides group forbid
+fun test_forbid_cannot_be_weakened(x: Num): Null {
+    // This nested if-else SHOULD trigger warning because:
+    // - forbid cannot be weakened to allow by any source
+    // - even though specific lint allow comes later, forbid wins
     if x > 5 {
         echo("a")
     } else {
@@ -47,7 +48,7 @@ fun test_no_directives(x: Num): Null {
 }
 
 main {
-    test_specific_overrides_group(4)
+    test_forbid_cannot_be_weakened(4)
     test_group_allows_all(4)
     test_no_directives(4)
 }
