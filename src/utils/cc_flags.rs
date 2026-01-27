@@ -70,7 +70,8 @@ pub fn get_ccflag_by_name(flag: &str) -> CCFlags {
     CCFlags::UndefinedFlag
 }
 
-/// Returns all CCFlags from a canonical directive (supports multiple targets).
+/// Returns all CCFlags from a canonical directive (supports multiple targets and groups).
+/// Group names like "style" are expanded to all CCFlags for that group.
 pub fn get_all_ccflags_by_name(flag: &str) -> Vec<CCFlags> {
     // First check for legacy format
     match flag {
@@ -88,11 +89,20 @@ pub fn get_all_ccflags_by_name(flag: &str) -> Vec<CCFlags> {
 
     // Check for canonical format with multiple targets
     if let Some(lint_ids) = parse_canonical_directive(flag) {
-        return lint_ids
-            .iter()
-            .map(|id| lint_id_to_ccflag(id.trim()))
-            .filter(|f| *f != CCFlags::UndefinedFlag)
-            .collect();
+        let mut result = Vec::new();
+        for id in lint_ids {
+            let id = id.trim();
+            // First try as a specific lint ID
+            let ccflag = lint_id_to_ccflag(id);
+            if ccflag != CCFlags::UndefinedFlag {
+                result.push(ccflag);
+            } else {
+                // Try as a group name - expand to all CCFlags in the group
+                let group_flags = group_to_ccflags(id);
+                result.extend(group_flags);
+            }
+        }
+        return result;
     }
 
     vec![]
@@ -212,6 +222,7 @@ pub fn check_malformed_directive(attr: &str) -> Option<String> {
 }
 
 /// Maps a lint ID to the corresponding CCFlag (for allow directives).
+/// NOTE: Does NOT handle group names - use group_to_ccflags for that.
 fn lint_id_to_ccflag(lint_id: &str) -> CCFlags {
     match lint_id {
         // Style lints
@@ -228,9 +239,34 @@ fn lint_id_to_ccflag(lint_id: &str) -> CCFlags {
         "perf::needless_subshell" => CCFlags::AllowNeedlessSubshell,
         // Bash compatibility lints
         "bash::requires_bash_5" => CCFlags::AllowRequiresBash5,
-        // Group-level allows (apply to all lints in group)
-        "style" => CCFlags::AllowNestedIfElse, // For now, just suppress nested_if_else
         _ => CCFlags::UndefinedFlag,
+    }
+}
+
+/// Expands a group name into all CCFlags for that group.
+/// Returns an empty vec if the name is not a recognized group.
+fn group_to_ccflags(group: &str) -> Vec<CCFlags> {
+    match group {
+        "style" => vec![
+            CCFlags::AllowNestedIfElse,
+            CCFlags::AllowCamelCase,
+            CCFlags::AllowGenericReturn,
+        ],
+        "correctness" => vec![
+            CCFlags::AllowAbsurdCast,
+            CCFlags::AllowDeadCode,
+            CCFlags::AllowUnreachableCode,
+        ],
+        "complexity" => vec![
+            CCFlags::AllowDeepNesting,
+        ],
+        "perf" => vec![
+            CCFlags::AllowNeedlessSubshell,
+        ],
+        "bash" => vec![
+            CCFlags::AllowRequiresBash5,
+        ],
+        _ => vec![],
     }
 }
 
@@ -428,6 +464,39 @@ mod tests {
         assert_eq!(directives.len(), 1);
         assert_eq!(directives[0].level, DirectiveLevel::Forbid);
         assert_eq!(directives[0].lint_id, "complexity::deep_nesting");
+    }
+
+    #[test]
+    fn test_group_expansion_style() {
+        // allow(style) should expand to all style lints
+        let flags = get_all_ccflags_by_name("allow(style)");
+        assert_eq!(flags.len(), 3);
+        assert!(flags.contains(&CCFlags::AllowNestedIfElse));
+        assert!(flags.contains(&CCFlags::AllowCamelCase));
+        assert!(flags.contains(&CCFlags::AllowGenericReturn));
+    }
+
+    #[test]
+    fn test_group_expansion_correctness() {
+        // allow(correctness) should expand to all correctness lints
+        let flags = get_all_ccflags_by_name("allow(correctness)");
+        assert_eq!(flags.len(), 3);
+        assert!(flags.contains(&CCFlags::AllowAbsurdCast));
+        assert!(flags.contains(&CCFlags::AllowDeadCode));
+        assert!(flags.contains(&CCFlags::AllowUnreachableCode));
+    }
+
+    #[test]
+    fn test_group_expansion_mixed() {
+        // Mix of groups and specific lints
+        let flags = get_all_ccflags_by_name("allow(style, perf::needless_subshell)");
+        assert_eq!(flags.len(), 4);
+        // style group (3 lints)
+        assert!(flags.contains(&CCFlags::AllowNestedIfElse));
+        assert!(flags.contains(&CCFlags::AllowCamelCase));
+        assert!(flags.contains(&CCFlags::AllowGenericReturn));
+        // specific lint
+        assert!(flags.contains(&CCFlags::AllowNeedlessSubshell));
     }
 }
 
