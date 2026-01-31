@@ -145,7 +145,7 @@ pub struct TestCommand {
     #[arg(default_value = ".")]
     pub input: PathBuf,
 
-    /// Arguments passed to Amber script
+    /// Filter pattern for test names
     #[arg(trailing_var_arg = true)]
     pub args: Vec<String>,
 
@@ -155,6 +155,18 @@ pub struct TestCommand {
     /// Argument also supports a wildcard match, like "*" or "b*chk"
     #[arg(long, verbatim_doc_comment)]
     pub no_proc: Vec<String>,
+
+    /// Update all snapshots with current test output
+    #[arg(short = 'U', long = "update")]
+    pub update_snapshots: bool,
+
+    /// Interactively review and update snapshots
+    #[arg(short = 'i', long = "interactive")]
+    pub interactive: bool,
+
+    /// Skip snapshot comparison tests
+    #[arg(long = "skip-snapshot-tests")]
+    pub skip_snapshot_tests: bool,
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
